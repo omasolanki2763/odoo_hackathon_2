@@ -438,38 +438,40 @@ const AddItemPage = () => {
   if (submittedItem) {
     return (
       <div className="add-item-page">
-        <nav className="add-item-breadcrumb" aria-label="Breadcrumb">
-          <Link to="/">Home</Link>
-          <span aria-hidden="true">/</span>
-          <Link to="/dashboard">Dashboard</Link>
-          <span aria-hidden="true">/</span>
-          <span>List an item</span>
-        </nav>
+        <div className="shell-inner">
+          <nav className="add-item-breadcrumb" aria-label="Breadcrumb">
+            <Link to="/">Home</Link>
+            <span aria-hidden="true">/</span>
+            <Link to="/dashboard">Dashboard</Link>
+            <span aria-hidden="true">/</span>
+            <span>List an item</span>
+          </nav>
 
-        <section className="add-item-success-card" role="status" aria-live="polite">
-          <span className="add-item-success-badge">Awaiting admin approval</span>
-          <h1 className="add-item-success-title">Listing submitted for review</h1>
-          <p className="add-item-success-copy">
-            <strong>{submittedItem.title}</strong> is saved and waits for an admin review before it
-            appears in the public catalogue
-            {submittedItem.pointsValue
-              ? ` at ${submittedItem.pointsValue} points.`
-              : '.'}
-          </p>
-          <div className="add-item-success-actions">
-            {submittedItem._id && (
-              <Link to={`/items/${submittedItem._id}`} className="add-item-btn-primary">
-                View listing
+          <section className="add-item-success-card" role="status" aria-live="polite">
+            <span className="add-item-success-badge">Awaiting admin approval</span>
+            <h1 className="add-item-success-title">Listing submitted for review</h1>
+            <p className="add-item-success-copy">
+              <strong>{submittedItem.title}</strong> is saved and waits for an admin review before it
+              appears in the public catalogue
+              {submittedItem.pointsValue
+                ? ` at ${submittedItem.pointsValue} points.`
+                : '.'}
+            </p>
+            <div className="add-item-success-actions">
+              {submittedItem._id && (
+                <Link to={`/items/${submittedItem._id}`} className="add-item-btn-primary">
+                  View listing
+                </Link>
+              )}
+              <Link to="/dashboard" className="add-item-btn-secondary">
+                Go to dashboard
               </Link>
-            )}
-            <Link to="/dashboard" className="add-item-btn-secondary">
-              Go to dashboard
-            </Link>
-            <button type="button" className="add-item-btn-secondary" onClick={resetForAnother}>
-              List another item
-            </button>
-          </div>
-        </section>
+              <button type="button" className="add-item-btn-secondary" onClick={resetForAnother}>
+                List another item
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
     );
   }
@@ -478,23 +480,24 @@ const AddItemPage = () => {
 
   return (
     <div className="add-item-page">
-      <nav className="add-item-breadcrumb" aria-label="Breadcrumb">
-        <Link to="/">Home</Link>
-        <span aria-hidden="true">/</span>
-        <Link to="/dashboard">Dashboard</Link>
-        <span aria-hidden="true">/</span>
-        <span>List an item</span>
-      </nav>
+      <div className="shell-inner">
+        <nav className="add-item-breadcrumb" aria-label="Breadcrumb">
+          <Link to="/">Home</Link>
+          <span aria-hidden="true">/</span>
+          <Link to="/dashboard">Dashboard</Link>
+          <span aria-hidden="true">/</span>
+          <span>List an item</span>
+        </nav>
 
-      <header className="add-item-header">
-        <h1 className="add-item-title">List an item</h1>
-        <p className="add-item-subtitle">
-          Describe it honestly. Members see exactly what you write, and an admin reviews every
-          listing before it goes live.
-        </p>
-      </header>
+        <header className="add-item-header">
+          <h1 className="add-item-title">List an item</h1>
+          <p className="add-item-subtitle">
+            Describe it honestly. Members see exactly what you write, and an admin reviews every
+            listing before it goes live.
+          </p>
+        </header>
 
-      <form onSubmit={handleSubmit} noValidate>
+        <form onSubmit={handleSubmit} noValidate>
         <div className="add-item-studio-grid">
           <section className="add-item-photo-column" aria-labelledby="garment-photography-heading">
             <div className="add-item-photo-card">
@@ -1069,7 +1072,7 @@ const AddItemPage = () => {
                     </div>
                     <p className="add-item-points-caption">
                       {computedPoints !== null
-                        ? 'Calculated from your category and condition. Points unlock once a moderator approves the listing.'
+                        ? `Other members can redeem this for ${computedPoints} points once a moderator approves the listing.`
                         : 'Points are set when a moderator approves the listing.'}
                     </p>
                   </div>
@@ -1126,6 +1129,7 @@ const AddItemPage = () => {
           </section>
         </div>
       </form>
+      </div>
     </div>
   );
 };
