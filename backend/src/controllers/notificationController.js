@@ -1,5 +1,6 @@
 const notificationService = require('../services/notificationService');
 const { successResponse, errorResponse, notFoundResponse, forbiddenResponse, paginatedResponse } = require('../utils/response');
+const { MESSAGES } = require('../utils/constants');
 
 class NotificationController {
   // Get user's notifications
@@ -15,7 +16,7 @@ class NotificationController {
 
       return paginatedResponse(res, result.notifications, result.pagination);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return errorResponse(res, MESSAGES.SERVER_ERROR);
     }
   }
 
@@ -52,7 +53,7 @@ class NotificationController {
       if (error.message === 'Notification not found') {
         return notFoundResponse(res, error.message);
       }
-      return errorResponse(res, error.message);
+      return errorResponse(res, MESSAGES.SERVER_ERROR);
     }
   }
 
@@ -65,7 +66,7 @@ class NotificationController {
 
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return errorResponse(res, MESSAGES.SERVER_ERROR);
     }
   }
 
@@ -78,7 +79,7 @@ class NotificationController {
 
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return errorResponse(res, MESSAGES.SERVER_ERROR);
     }
   }
 
@@ -98,7 +99,7 @@ class NotificationController {
       if (error.message === 'Notification not found') {
         return notFoundResponse(res, error.message);
       }
-      return errorResponse(res, error.message);
+      return errorResponse(res, MESSAGES.SERVER_ERROR);
     }
   }
 
@@ -111,9 +112,9 @@ class NotificationController {
 
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return errorResponse(res, MESSAGES.SERVER_ERROR);
     }
   }
 }
 
-module.exports = new NotificationController(); 
+module.exports = new NotificationController();
