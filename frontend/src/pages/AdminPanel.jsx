@@ -1,1168 +1,415 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../api';
+import { getToken, getStoredUser } from '../utils/authStorage';
+import AdminStatsCards from '../components/admin/AdminStatsCards';
+import ModerationQueue from '../components/admin/ModerationQueue';
+import MembersManagement from '../components/admin/MembersManagement';
+import PointsAdjustmentForm from '../components/admin/PointsAdjustmentForm';
+import MismatchReportsQueue from '../components/admin/MismatchReportsQueue';
+import AdminActivityLog from '../components/admin/AdminActivityLog';
+import '../styles/AdminPanel.css';
 
 const AdminPanel = () => {
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [users, setUsers] = useState([]);
-  const [swaps, setSwaps] = useState([]);
-  const [pendingItems, setPendingItems] = useState([]);
-  const [allItems, setAllItems] = useState([]);
-  const [systemStats, setSystemStats] = useState({});
-  const [adminActions, setAdminActions] = useState([]);
+  const [activeTab, setActiveTab] = useState('queue'); // 'queue' | 'members' | 'points' | 'mismatch' | 'activity'
   const [loading, setLoading] = useState(true);
-  const [notification, setNotification] = useState({ show: false, message: '', type: '' });
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [showUserModal, setShowUserModal] = useState(false);
-  const [showItemModal, setShowItemModal] = useState(false);
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [itemView, setItemView] = useState('pending'); // pending, all, spam
-  const [selectedItems, setSelectedItems] = useState([]);
-  
-  useEffect(() => {
-    const fetchAdminData = async () => {
-      try {
-        // Check if user is authenticated
-        const token = localStorage.getItem('token');
-        if (!token) {
-          console.log('❌ No token found, redirecting to login');
-          window.location.href = '/login';
+  const [error, setError] = useState(null);
+  const [isAuthorized, setIsAuthorized] = useState(true);
+
+  // Data states
+  const [stats, setStats] = useState({});
+  const [pendingItems, setPendingItems] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [actions, setActions] = useState([]);
+
+  // Loading indicator for single-item mutations
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  const navigate = useNavigate();
+
+  // Load all initial admin data
+  const fetchAllAdminData = useCallback(async () => {
+    const token = getToken();
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Verify admin role via profile
+      const user = getStoredUser();
+      if (!user?.isAdmin) {
+        const profileRes = await api.get('/auth/profile');
+        if (!profileRes.data.data?.isAdmin) {
+          setIsAuthorized(false);
+          setLoading(false);
           return;
         }
-        
-        console.log('🔄 Checking admin status with token...');
-        
-        // Check if current user is admin
-        try {
-          const userRes = await api.get('/auth/profile');
-          const userData = userRes.data.data;
-          
-          console.log('✅ User profile received:', userData);
-          
-          if (!userData.isAdmin) {
-            console.log('❌ User is not admin, redirecting...');
-            window.location.href = '/dashboard';
-            return;
-          }
-        } catch (profileErr) {
-          console.error('❌ Error fetching user profile:', profileErr);
-          if (profileErr.response?.status === 401) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('userData');
-            window.location.href = '/login';
-            return;
-          }
-          throw profileErr;
-        }
-        
-        console.log('✅ User is admin, fetching admin data...');
-        
-        // Fetch admin data based on active tab
-        await fetchDataForTab(activeTab);
-        
-        // Also fetch pending items to check if we need to show alerts
-        if (activeTab !== 'listings') {
-          try {
-            const pendingRes = await api.get('/admin/items/pending');
-            const pendingItemsData = pendingRes.data.data?.items || [];
-            setPendingItems(pendingItemsData);
-            
-            // Auto-switch to listings if there are pending items
-            if (pendingItemsData.length > 0) {
-              console.log('🔄 Auto-switching to listings tab due to pending items');
-              setActiveTab('listings');
-              showNotification(`You have ${pendingItemsData.length} pending item(s) to review!`, 'info');
-            }
-          } catch (err) {
-            console.error('Error fetching pending items:', err);
-          }
-        }
-        
-      } catch (err) {
-        console.error('Error fetching admin data:', err);
-        if (err.response?.status === 403) {
-          window.location.href = '/dashboard';
-        }
-      } finally {
-        setLoading(false);
       }
-    };
 
-    fetchAdminData();
-  }, [activeTab, itemView]);
+      // Parallel fetch of all admin resources
+      const [statsRes, pendingRes, usersRes, reportsRes, actionsRes] = await Promise.allSettled([
+        api.get('/admin/dashboard'),
+        api.get('/admin/items/pending?limit=25'),
+        api.get('/admin/users?limit=50'),
+        api.get('/admin/mismatch-reports?limit=25'),
+        api.get('/admin/actions?limit=15')
+      ]);
 
-  const fetchDataForTab = useCallback(async (tab) => {
-    try {
-      switch (tab) {
-        case 'dashboard': {
-          const [statsRes, actionsRes] = await Promise.all([
-            api.get('/admin/stats'),
-            api.get('/admin/actions?limit=5')
-          ]);
-          setSystemStats(statsRes.data.data || {});
-          setAdminActions(actionsRes.data.data || []);
-          break;
+      // Process results
+      if (statsRes.status === 'rejected' && pendingRes.status === 'rejected') {
+        const firstErr = statsRes.reason || pendingRes.reason;
+        if (firstErr?.response?.status === 403) {
+          setIsAuthorized(false);
+          return;
         }
-        case 'users': {
-          const usersRes = await api.get('/admin/users');
-          setUsers(usersRes.data.data?.users || []);
-          break;
-        }
-        case 'listings': {
-          if (itemView === 'pending') {
-            console.log('🔄 Fetching pending items...');
-            const itemsRes = await api.get('/admin/items/pending');
-            console.log('✅ Pending items response:', itemsRes.data);
-            const pendingItemsData = itemsRes.data.data?.items || [];
-            setPendingItems(pendingItemsData);
-            
-            // Auto-switch to listings tab if there are pending items and we haven't checked yet
-            if (pendingItemsData.length > 0 && activeTab === 'dashboard') {
-              console.log('🔄 Auto-switching to listings tab due to pending items');
-              setActiveTab('listings');
-              showNotification(`You have ${pendingItemsData.length} pending item(s) to review!`, 'info');
-            }
-          } else {
-            console.log('🔄 Fetching all items...');
-            const itemsRes = await api.get('/admin/items');
-            console.log('✅ All items response:', itemsRes.data);
-            setAllItems(itemsRes.data.data?.items || []);
-          }
-          break;
-        }
-        case 'swaps': {
-          const swapsRes = await api.get('/admin/swaps');
-          setSwaps(swapsRes.data.data?.swaps || []);
-          break;
-        }
+        setError(firstErr?.response?.data?.message || firstErr?.message || 'Failed to load admin panel data');
+      }
+
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value.data.data || {});
+      }
+
+      if (pendingRes.status === 'fulfilled') {
+        const items = pendingRes.value.data.data?.items || [];
+        setPendingItems(items);
+        setStats((prev) => ({ ...prev, pendingItems: items.length }));
+      }
+
+      if (usersRes.status === 'fulfilled') {
+        const userList = usersRes.value.data.data?.users || [];
+        setUsers(userList);
+        setStats((prev) => ({ ...prev, totalUsers: userList.length }));
+      }
+
+      if (reportsRes.status === 'fulfilled') {
+        const repList = reportsRes.value.data.data?.reports || reportsRes.value.data.data || [];
+        setReports(Array.isArray(repList) ? repList : []);
+        setStats((prev) => ({
+          ...prev,
+          mismatchReports: Array.isArray(repList) ? repList.filter((r) => r.status === 'open').length : 0
+        }));
+      }
+
+      if (actionsRes.status === 'fulfilled') {
+        const actionList = actionsRes.value.data.data?.actions || actionsRes.value.data.data || [];
+        setActions(Array.isArray(actionList) ? actionList : []);
       }
     } catch (err) {
-      console.error(`Error fetching ${tab} data:`, err);
-    }
-  }, [activeTab, itemView]);
-
-  const showNotification = (message, type = 'success') => {
-    setNotification({ show: true, message, type });
-    setTimeout(() => {
-      setNotification({ show: false, message: '', type: '' });
-    }, 5000); // Longer timeout for info notifications
-  };
-  
-  // Item moderation actions
-  const handleItemAction = async (itemId, action, reason = '') => {
-    try {
-      if (action === 'approve') {
-        // Tells the server which version was on screen, so a later edit is not approved unseen.
-        const reviewedItem = [...pendingItems, ...allItems].find((item) => item._id === itemId);
-        await api.put(`/admin/items/${itemId}/approve`, { reviewedAt: reviewedItem?.updatedAt });
-        showNotification('Item approved successfully');
-      } else if (action === 'reject') {
-        await api.put(`/admin/items/${itemId}/reject`, { reason });
-        showNotification('Item rejected successfully');
-      } else if (action === 'delete') {
-        await api.delete(`/admin/items/${itemId}`);
-        showNotification('Item deleted successfully');
+      if (err.response?.status === 403) {
+        setIsAuthorized(false);
+      } else {
+        setError(err.response?.data?.message || err.message || 'Failed to load admin panel data');
       }
-      
-      // Refresh items
-      await fetchDataForTab('listings');
-    } catch (err) {
-      console.error('Error updating item:', err);
-      showNotification(err.response?.data?.message || 'Failed to update item', 'error');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [navigate]);
 
-  // Bulk item actions
-  const handleBulkItemAction = async (action, reason = '') => {
+  useEffect(() => {
+    fetchAllAdminData();
+  }, [fetchAllAdminData]);
+
+  // Actions: Moderation
+  const handleApproveItem = async (itemId) => {
     try {
-      if (selectedItems.length === 0) {
-        showNotification('Please select items first', 'error');
-        return;
-      }
-
-      const promises = selectedItems.map(itemId => 
-        handleItemAction(itemId, action, reason)
-      );
-      
-      await Promise.all(promises);
-      setSelectedItems([]);
-      showNotification(`${selectedItems.length} items ${action}ed successfully`);
+      setActionLoadingId(itemId);
+      await api.put(`/admin/items/${itemId}/approve`);
+      await fetchAllAdminData();
     } catch (err) {
-      console.error('Error with bulk action:', err);
-      showNotification('Failed to perform bulk action', 'error');
+      setError(err.response?.data?.message || 'Failed to approve item');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
-  // User management actions
-  const handleUserAction = async (userId, action, reason = '') => {
+  const handleRejectItem = async (itemId, reason) => {
     try {
-      console.log(`🔄 Admin action: ${action} for user ${userId}`);
-      
-      if (action === 'activate') {
-        await api.put(`/admin/users/${userId}/activate`, { reason });
-        showNotification('User activated successfully');
-      } else if (action === 'suspend') {
-        await api.put(`/admin/users/${userId}/suspend`, { reason });
-        showNotification('User suspended successfully');
-      } else if (action === 'ban') {
-        await api.put(`/admin/users/${userId}/ban`, { reason });
-        showNotification('User banned successfully');
-      }
-      
-      console.log(`✅ Admin action ${action} completed successfully`);
-      
-      // Refresh users
-      await fetchDataForTab('users');
+      setActionLoadingId(itemId);
+      await api.put(`/admin/items/${itemId}/reject`, { reason });
+      await fetchAllAdminData();
     } catch (err) {
-      console.error('Error updating user:', err);
-      console.log('🔍 Full error response:', err.response?.data);
-      showNotification(err.response?.data?.message || 'Failed to update user', 'error');
+      setError(err.response?.data?.message || 'Failed to reject item');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
-  // Points management
-  const handlePointsAction = async (userId, action, amount, reason) => {
+  // Actions: Member status
+  const handleSuspendUser = async (userId, reason) => {
     try {
-      if (action === 'bonus') {
-        await api.post(`/admin/users/${userId}/points/bonus`, { amount, reason });
-        showNotification(`${amount} bonus points awarded successfully`);
-      } else if (action === 'penalty') {
-        await api.post(`/admin/users/${userId}/points/penalty`, { amount, reason });
-        showNotification(`${amount} penalty points applied successfully`);
-      }
-      
-      // Refresh users
-      await fetchDataForTab('users');
+      setActionLoadingId(userId);
+      await api.put(`/admin/users/${userId}/suspend`, { reason });
+      await fetchAllAdminData();
     } catch (err) {
-      console.error('Error updating points:', err);
-      showNotification(err.response?.data?.message || 'Failed to update points', 'error');
+      setError(err.response?.data?.message || 'Failed to suspend user');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
-  // Handle item selection for bulk actions
-  const handleItemSelection = (itemId) => {
-    setSelectedItems(prev => 
-      prev.includes(itemId) 
-        ? prev.filter(id => id !== itemId)
-        : [...prev, itemId]
-    );
-  };
-
-  const handleSelectAll = () => {
-    const currentItems = itemView === 'pending' ? pendingItems : allItems;
-    if (selectedItems.length === currentItems.length) {
-      setSelectedItems([]);
-    } else {
-      setSelectedItems(currentItems.map(item => item._id));
+  const handleActivateUser = async (userId) => {
+    try {
+      setActionLoadingId(userId);
+      await api.put(`/admin/users/${userId}/activate`);
+      await fetchAllAdminData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to activate user');
+    } finally {
+      setActionLoadingId(null);
     }
   };
-  
-  if (loading) {
+
+  const handleBanUser = async (userId, reason) => {
+    try {
+      setActionLoadingId(userId);
+      await api.put(`/admin/users/${userId}/ban`, { reason });
+      await fetchAllAdminData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to ban user');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Actions: Points adjustment
+  const handleAwardBonus = async (userId, amount, reason) => {
+    await api.post(`/admin/users/${userId}/points/bonus`, { amount, reason });
+    await fetchAllAdminData();
+  };
+
+  const handleApplyPenalty = async (userId, amount, reason) => {
+    await api.post(`/admin/users/${userId}/points/penalty`, { amount, reason });
+    await fetchAllAdminData();
+  };
+
+  // Actions: Mismatch reports
+  const handleResolveMismatchReport = async (reportId, action, adminNotes) => {
+    try {
+      setActionLoadingId(reportId);
+      await api.put(`/admin/mismatch-reports/${reportId}/resolve`, { action, adminNotes });
+      await fetchAllAdminData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to resolve mismatch report');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Non-admin / 403 fallback screen
+  if (!isAuthorized) {
     return (
-      <div className="container">
-        <h2>Admin Panel</h2>
-        <div style={{ textAlign: 'center', padding: '2rem' }}>
-          <p>Loading admin panel...</p>
+      <div className="admin-page">
+        <div className="shell-inner">
+          <div className="admin-section" style={{ textAlign: 'center', padding: 'var(--space-16) var(--space-4)' }} role="alert">
+            <h1 className="admin-title font-display" style={{ fontSize: 'var(--font-size-3xl)' }}>
+              Access Restricted
+            </h1>
+            <p className="admin-subtitle" style={{ maxWidth: '420px', margin: 'var(--space-2) auto var(--space-6)' }}>
+              This section is reserved for community administrators. If you believe this is an error, please contact support.
+            </p>
+            <Link to="/dashboard" className="admin-btn admin-btn-primary" style={{ display: 'inline-flex', width: 'auto' }}>
+              Return to Member Dashboard
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
-  
+
+  const openMismatchCount = reports.filter((r) => r.status === 'open').length;
+
   return (
-    <div className="container">
-      <h2>Admin Panel</h2>
-      
-      {/* Notification */}
-      {notification.show && (
-        <div style={{ 
-          padding: '1rem', 
-          background: notification.type === 'success' ? '#4ade8044' : '#f8717144', 
-          color: notification.type === 'success' ? '#4ade80' : '#f87171',
-          borderRadius: '8px',
-          marginBottom: '1rem',
-          textAlign: 'center'
-        }}>
-          <p style={{ margin: '0', fontWeight: 'bold' }}>{notification.message}</p>
-        </div>
-      )}
-      
-      {/* Tabs */}
-      <div style={{ 
-        display: 'flex', 
-        borderBottom: '1px solid #3a3f4a',
-        marginBottom: '2rem',
-        flexWrap: 'wrap'
-      }}>
-        <button 
-          onClick={() => setActiveTab('dashboard')}
-          style={{ 
-            padding: '1rem 1.5rem',
-            background: 'transparent',
-            border: 'none',
-            borderBottom: activeTab === 'dashboard' ? '2px solid #7dd3fc' : '2px solid transparent',
-            color: activeTab === 'dashboard' ? '#7dd3fc' : '#fff',
-            cursor: 'pointer',
-            fontWeight: activeTab === 'dashboard' ? 'bold' : 'normal'
-          }}
-        >
-          Dashboard
-        </button>
-        <button 
-          onClick={() => setActiveTab('listings')}
-          style={{ 
-            padding: '1rem 1.5rem',
-            background: 'transparent',
-            border: 'none',
-            borderBottom: activeTab === 'listings' ? '2px solid #7dd3fc' : '2px solid transparent',
-            color: activeTab === 'listings' ? '#7dd3fc' : '#fff',
-            cursor: 'pointer',
-            fontWeight: activeTab === 'listings' ? 'bold' : 'normal'
-          }}
-        >
-          Item Management ({itemView === 'pending' ? pendingItems.length : allItems.length})
-        </button>
-        <button 
-          onClick={() => setActiveTab('users')}
-          style={{ 
-            padding: '1rem 1.5rem',
-            background: 'transparent',
-            border: 'none',
-            borderBottom: activeTab === 'users' ? '2px solid #7dd3fc' : '2px solid transparent',
-            color: activeTab === 'users' ? '#7dd3fc' : '#fff',
-            cursor: 'pointer',
-            fontWeight: activeTab === 'users' ? 'bold' : 'normal'
-          }}
-        >
-          Manage Users
-        </button>
-        <button 
-          onClick={() => setActiveTab('swaps')}
-          style={{ 
-            padding: '1rem 1.5rem',
-            background: 'transparent',
-            border: 'none',
-            borderBottom: activeTab === 'swaps' ? '2px solid #7dd3fc' : '2px solid transparent',
-            color: activeTab === 'swaps' ? '#7dd3fc' : '#fff',
-            cursor: 'pointer',
-            fontWeight: activeTab === 'swaps' ? 'bold' : 'normal'
-          }}
-        >
-          Manage Swaps
-        </button>
-      </div>
+    <div className="admin-page">
+      <div className="shell-inner">
+        <div className="admin-container">
+          {/* Breadcrumb */}
+          <nav className="admin-breadcrumb font-label" aria-label="Breadcrumb">
+            <Link to="/">Home</Link>
+            <span className="admin-breadcrumb-separator">/</span>
+            <span>Admin</span>
+          </nav>
 
-      {/* Dashboard Tab */}
-      {activeTab === 'dashboard' && (
-        <div>
-          <h3>System Overview</h3>
-          
-          {/* Pending Items Alert */}
-          {pendingItems.length > 0 && (
-            <div style={{ 
-              background: '#fef3c7',
-              border: '1px solid #f59e0b',
-              color: '#92400e',
-              padding: '1rem',
-              borderRadius: '8px',
-              marginBottom: '1rem',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
-            }}>
-              <div>
-                <strong>⚠️ Action Required:</strong> You have {pendingItems.length} item(s) pending review
-              </div>
-              <button 
-                onClick={() => setActiveTab('listings')}
-                style={{ 
-                  background: '#f59e0b',
-                  color: '#fff',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontWeight: 'bold'
-                }}
-              >
-                Review Now
+          {/* Header */}
+          <div className="admin-header">
+            <h1 className="admin-title font-display">Admin</h1>
+            <p className="admin-subtitle">
+              Review listings, manage members and keep swaps honest.
+            </p>
+          </div>
+
+          {/* Global error banner */}
+          {error && (
+            <div className="admin-alert" role="alert">
+              <span>{error}</span>
+              <button type="button" className="admin-alert-btn" onClick={fetchAllAdminData}>
+                Retry
               </button>
             </div>
           )}
-          
-          {/* Stats Cards */}
-          <div style={{ 
-            display: 'grid', 
-            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-            gap: '1rem',
-            marginBottom: '2rem'
-          }}>
-            <div style={{ 
-              background: '#2a2f3a', 
-              padding: '1.5rem', 
-              borderRadius: '8px',
-              border: '1px solid #3a3f4a'
-            }}>
-              <h4 style={{ margin: '0 0 0.5rem 0', color: '#7dd3fc' }}>Users</h4>
-              <div style={{ fontSize: '2rem', fontWeight: 'bold' }}>{systemStats.users?.total || 0}</div>
-              <div style={{ fontSize: '0.9rem', color: '#9ca3af' }}>
-                Active: {systemStats.users?.active || 0} | 
-                Suspended: {systemStats.users?.suspended || 0} | 
-                Banned: {systemStats.users?.banned || 0}
-              </div>
-            </div>
-            
-            <div style={{ 
-              background: '#2a2f3a', 
-              padding: '1.5rem', 
-              borderRadius: '8px',
-              border: '1px solid #3a3f4a'
-            }}>
-              <h4 style={{ margin: '0 0 0.5rem 0', color: '#7dd3fc' }}>Items</h4>
-              <div style={{ fontSize: '2rem', fontWeight: 'bold' }}>{systemStats.items?.total || 0}</div>
-              <div style={{ fontSize: '0.9rem', color: '#9ca3af' }}>
-                Available: {systemStats.items?.available || 0} | 
-                Pending: {systemStats.items?.pending || 0}
-              </div>
-            </div>
-            
-            <div style={{ 
-              background: '#2a2f3a', 
-              padding: '1.5rem', 
-              borderRadius: '8px',
-              border: '1px solid #3a3f4a'
-            }}>
-              <h4 style={{ margin: '0 0 0.5rem 0', color: '#7dd3fc' }}>Swaps</h4>
-              <div style={{ fontSize: '2rem', fontWeight: 'bold' }}>{systemStats.swaps?.total || 0}</div>
-              <div style={{ fontSize: '0.9rem', color: '#9ca3af' }}>
-                Completed: {systemStats.swaps?.completed || 0} | 
-                Pending: {systemStats.swaps?.pending || 0}
-              </div>
-            </div>
-          </div>
 
-          {/* Recent Admin Actions */}
-          <div>
-            <h4>Recent Admin Actions</h4>
-            <div style={{ 
-              background: '#2a2f3a',
-              borderRadius: '8px',
-              overflow: 'hidden'
-            }}>
-              {adminActions.length > 0 ? (
-                <div style={{ padding: '1rem' }}>
-                  {adminActions.map(action => (
-                    <div key={action._id} style={{ 
-                      padding: '0.75rem',
-                      borderBottom: '1px solid #3a3f4a',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center'
-                    }}>
-                      <div>
-                        <div style={{ fontWeight: 'bold' }}>
-                          {action.adminId?.username || 'Admin'} - {action.action}
-                        </div>
-                        <div style={{ fontSize: '0.9rem', color: '#9ca3af' }}>
-                          {action.reason}
-                        </div>
-                      </div>
-                      <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>
-                        {new Date(action.createdAt).toLocaleDateString()}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ padding: '1rem', textAlign: 'center', color: '#9ca3af' }}>
-                  No recent admin actions
-                </div>
+          {/* Filter / Section Navigation Tabs */}
+          <div className="admin-tabs" role="tablist" aria-label="Admin panel sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'queue'}
+              className={`admin-tab${activeTab === 'queue' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('queue')}
+            >
+              <span>Waiting for review</span>
+              <span className="admin-tab-badge font-number">{pendingItems.length}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'members'}
+              className={`admin-tab${activeTab === 'members' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('members')}
+            >
+              <span>Members</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'points'}
+              className={`admin-tab${activeTab === 'points' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('points')}
+            >
+              <span>Points</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'mismatch'}
+              className={`admin-tab${activeTab === 'mismatch' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('mismatch')}
+            >
+              <span>Mismatch reports</span>
+              {openMismatchCount > 0 && (
+                <span className="admin-tab-badge font-number">{openMismatchCount}</span>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Listings Tab */}
-      {activeTab === 'listings' && (
-        <div>
-          <h3>Item Management</h3>
-          
-          {/* Item View Toggle */}
-          <div style={{ 
-            display: 'flex', 
-            gap: '1rem', 
-            marginBottom: '1rem',
-            flexWrap: 'wrap'
-          }}>
-            <button 
-              onClick={() => setItemView('pending')}
-              style={{ 
-                padding: '0.5rem 1rem',
-                background: itemView === 'pending' ? '#7dd3fc' : 'transparent',
-                color: itemView === 'pending' ? '#181a1b' : '#fff',
-                border: '1px solid #3a3f4a',
-                borderRadius: '4px',
-                cursor: 'pointer'
-              }}
-            >
-              Pending Review ({pendingItems.length})
             </button>
-            <button 
-              onClick={() => setItemView('all')}
-              style={{ 
-                padding: '0.5rem 1rem',
-                background: itemView === 'all' ? '#7dd3fc' : 'transparent',
-                color: itemView === 'all' ? '#181a1b' : '#fff',
-                border: '1px solid #3a3f4a',
-                borderRadius: '4px',
-                cursor: 'pointer'
-              }}
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'activity'}
+              className={`admin-tab${activeTab === 'activity' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('activity')}
             >
-              All Items ({allItems.length})
+              <span>Activity log</span>
             </button>
           </div>
 
-          {/* Bulk Actions */}
-          {selectedItems.length > 0 && (
-            <div style={{ 
-              background: '#2a2f3a',
-              padding: '1rem',
-              borderRadius: '8px',
-              marginBottom: '1rem',
-              display: 'flex',
-              gap: '0.5rem',
-              flexWrap: 'wrap',
-              alignItems: 'center'
-            }}>
-              <span style={{ color: '#9ca3af' }}>
-                {selectedItems.length} item(s) selected
-              </span>
-              <button 
-                onClick={() => handleBulkItemAction('approve')}
-                style={{ 
-                  background: '#4ade80', 
-                  color: '#fff', 
-                  padding: '0.5rem 1rem', 
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: '0.9rem'
-                }}
-              >
-                Approve All
-              </button>
-              <button 
-                onClick={() => handleBulkItemAction('reject')}
-                style={{ 
-                  background: '#facc15', 
-                  color: '#181a1b', 
-                  padding: '0.5rem 1rem', 
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: '0.9rem'
-                }}
-              >
-                Reject All
-              </button>
-              <button 
-                onClick={() => handleBulkItemAction('delete')}
-                style={{ 
-                  background: '#f87171', 
-                  color: '#fff', 
-                  padding: '0.5rem 1rem', 
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: '0.9rem'
-                }}
-              >
-                Delete All
-              </button>
-            </div>
-          )}
+          {/* Top KPI Statistics Grid */}
+          <AdminStatsCards stats={stats} />
 
-          {/* Items List */}
-          {itemView === 'pending' ? (
-            pendingItems.length === 0 ? (
-              <div style={{ 
-                textAlign: 'center', 
-                padding: '2rem',
-                background: '#2a2f3a',
-                borderRadius: '8px',
-                color: '#9ca3af'
-              }}>
-                <p>No pending items to review</p>
-              </div>
-            ) : (
-              <div style={{ 
-                background: '#2a2f3a',
-                borderRadius: '8px',
-                overflow: 'hidden'
-              }}>
-                {/* Select All */}
-                <div style={{ 
-                  padding: '1rem',
-                  borderBottom: '1px solid #3a3f4a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedItems.length === pendingItems.length}
-                    onChange={handleSelectAll}
-                    style={{ cursor: 'pointer' }}
-                  />
-                  <span>Select All</span>
-                </div>
+          {/* Tab Views */}
+          {activeTab === 'queue' && (
+            <>
+              {/* Listings Waiting for Review */}
+              <ModerationQueue
+                items={pendingItems}
+                loading={loading}
+                error={null}
+                onApprove={handleApproveItem}
+                onReject={handleRejectItem}
+                actionLoadingId={actionLoadingId}
+                onRetry={fetchAllAdminData}
+              />
 
-                {pendingItems.map(item => (
-                  <div key={item._id} style={{ 
-                    padding: '1.5rem',
-                    borderBottom: '1px solid #3a3f4a',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '1rem'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: 1 }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedItems.includes(item._id)}
-                        onChange={() => handleItemSelection(item._id)}
-                        style={{ cursor: 'pointer' }}
-                      />
-                      <div style={{ flex: 1, minWidth: '300px' }}>
-                        <h4 style={{ margin: '0 0 0.5rem 0' }}>{item.title}</h4>
-                        <p style={{ margin: '0 0 0.5rem 0', color: '#9ca3af' }}>
-                          {item.description?.substring(0, 100)}...
-                        </p>
-                        <div style={{ fontSize: '0.9rem', color: '#6b7280' }}>
-                          <span>By: {item.userId?.username || 'Unknown'}</span> | 
-                          <span> Category: {item.category}</span> | 
-                          <span> Condition: {item.condition}</span>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <button 
-                        onClick={() => handleItemAction(item._id, 'approve')}
-                        style={{ 
-                          background: '#4ade80', 
-                          color: '#fff', 
-                          padding: '0.5rem 1rem', 
-                          borderRadius: '4px',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: '0.9rem'
-                        }}
-                      >
-                        Approve
-                      </button>
-                      <button 
-                        onClick={() => {
-                          setSelectedItem(item);
-                          setShowItemModal(true);
-                        }}
-                        style={{ 
-                          background: '#f87171', 
-                          color: '#fff', 
-                          padding: '0.5rem 1rem', 
-                          borderRadius: '4px',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: '0.9rem'
-                        }}
-                      >
-                        Reject
-                      </button>
-                      <button 
-                        onClick={() => handleItemAction(item._id, 'delete')}
-                        style={{ 
-                          background: '#ef4444', 
-                          color: '#fff', 
-                          padding: '0.5rem 1rem', 
-                          borderRadius: '4px',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: '0.9rem'
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )
-          ) : (
-            // All Items View
-            allItems.length === 0 ? (
-              <div style={{ 
-                textAlign: 'center', 
-                padding: '2rem',
-                background: '#2a2f3a',
-                borderRadius: '8px',
-                color: '#9ca3af'
-              }}>
-                <p>No items found</p>
-              </div>
-            ) : (
-              <div style={{ 
-                background: '#2a2f3a',
-                borderRadius: '8px',
-                overflow: 'hidden'
-              }}>
-                {/* Select All */}
-                <div style={{ 
-                  padding: '1rem',
-                  borderBottom: '1px solid #3a3f4a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedItems.length === allItems.length}
-                    onChange={handleSelectAll}
-                    style={{ cursor: 'pointer' }}
-                  />
-                  <span>Select All</span>
-                </div>
-
-                {allItems.map(item => (
-                  <div key={item._id} style={{ 
-                    padding: '1.5rem',
-                    borderBottom: '1px solid #3a3f4a',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '1rem'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: 1 }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedItems.includes(item._id)}
-                        onChange={() => handleItemSelection(item._id)}
-                        style={{ cursor: 'pointer' }}
-                      />
-                      <div style={{ flex: 1, minWidth: '300px' }}>
-                        <h4 style={{ margin: '0 0 0.5rem 0' }}>{item.title}</h4>
-                        <p style={{ margin: '0 0 0.5rem 0', color: '#9ca3af' }}>
-                          {item.description?.substring(0, 100)}...
-                        </p>
-                        <div style={{ fontSize: '0.9rem', color: '#6b7280' }}>
-                          <span>By: {item.userId?.username || 'Unknown'}</span> | 
-                          <span> Category: {item.category}</span> | 
-                          <span> Status: {item.status}</span>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      {item.status === 'pending' && (
-                        <>
-                          <button 
-                            onClick={() => handleItemAction(item._id, 'approve')}
-                            style={{ 
-                              background: '#4ade80', 
-                              color: '#fff', 
-                              padding: '0.5rem 1rem', 
-                              borderRadius: '4px',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: '0.9rem'
-                            }}
-                          >
-                            Approve
-                          </button>
-                          <button 
-                            onClick={() => {
-                              setSelectedItem(item);
-                              setShowItemModal(true);
-                            }}
-                            style={{ 
-                              background: '#f87171', 
-                              color: '#fff', 
-                              padding: '0.5rem 1rem', 
-                              borderRadius: '4px',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: '0.9rem'
-                            }}
-                          >
-                            Reject
-                          </button>
-                        </>
-                      )}
-                      <button 
-                        onClick={() => handleItemAction(item._id, 'delete')}
-                        style={{ 
-                          background: '#ef4444', 
-                          color: '#fff', 
-                          padding: '0.5rem 1rem', 
-                          borderRadius: '4px',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: '0.9rem'
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )
-          )}
-        </div>
-      )}
-
-      {/* Users Tab */}
-      {activeTab === 'users' && (
-        <div>
-          <h3>User Management</h3>
-          <div style={{ 
-            background: '#2a2f3a',
-            borderRadius: '8px',
-            overflow: 'hidden'
-          }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #3a3f4a' }}>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>User</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Email</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Points</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Status</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map(user => (
-                  <tr key={user._id} style={{ borderBottom: '1px solid #3a3f4a' }}>
-                    <td style={{ padding: '1rem' }}>
-                      <div>
-                        <div style={{ fontWeight: 'bold' }}>{user.username}</div>
-                        <div style={{ fontSize: '0.9rem', color: '#9ca3af' }}>
-                          {user.firstName} {user.lastName}
-                        </div>
-                      </div>
-                    </td>
-                    <td style={{ padding: '1rem' }}>{user.email}</td>
-                    <td style={{ padding: '1rem' }}>{user.points || 0}</td>
-                    <td style={{ padding: '1rem' }}>
-                      <span style={{ 
-                        padding: '0.25rem 0.5rem',
-                        borderRadius: '4px',
-                        fontSize: '0.8rem',
-                        fontWeight: 'bold',
-                        background: user.status === 'active' ? '#4ade8044' : 
-                                  user.status === 'suspended' ? '#facc1544' : '#f8717144',
-                        color: user.status === 'active' ? '#4ade80' : 
-                               user.status === 'suspended' ? '#facc15' : '#f87171'
-                      }}>
-                        {user.status}
-                      </span>
-                    </td>
-                    <td style={{ padding: '1rem' }}>
-                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                        <button 
-                          onClick={() => {
-                            setSelectedUser(user);
-                            setShowUserModal(true);
-                          }}
-                          style={{ 
-                            background: '#7dd3fc', 
-                            color: '#181a1b', 
-                            padding: '0.5rem 1rem', 
-                            borderRadius: '4px',
-                            border: 'none',
-                            cursor: 'pointer',
-                            fontSize: '0.8rem'
-                          }}
-                        >
-                          Manage
-                        </button>
-                        {user.status === 'active' ? (
-                          <button 
-                            onClick={() => handleUserAction(user._id, 'suspend')}
-                            style={{ 
-                              background: '#facc15', 
-                              color: '#181a1b', 
-                              padding: '0.5rem 1rem', 
-                              borderRadius: '4px',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: '0.8rem'
-                            }}
-                          >
-                            Suspend
-                          </button>
-                        ) : (
-                          <button 
-                            onClick={() => handleUserAction(user._id, 'activate')}
-                            style={{ 
-                              background: '#4ade80', 
-                              color: '#fff', 
-                              padding: '0.5rem 1rem', 
-                              borderRadius: '4px',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: '0.8rem'
-                            }}
-                          >
-                            Activate
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Swaps Tab */}
-      {activeTab === 'swaps' && (
-        <div>
-          <h3>Swap Management</h3>
-          <div style={{ 
-            background: '#2a2f3a',
-            borderRadius: '8px',
-            overflow: 'hidden'
-          }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #3a3f4a' }}>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Item</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Requester</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Owner</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Date</th>
-                  <th style={{ padding: '1rem', textAlign: 'left' }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {swaps.map(swap => (
-                  <tr key={swap._id} style={{ borderBottom: '1px solid #3a3f4a' }}>
-                    <td style={{ padding: '1rem' }}>{swap.itemId?.title || 'Unknown Item'}</td>
-                    <td style={{ padding: '1rem' }}>{swap.requesterId?.username || 'Unknown'}</td>
-                    <td style={{ padding: '1rem' }}>{swap.itemOwnerId?.username || 'Unknown'}</td>
-                    <td style={{ padding: '1rem' }}>
-                      {new Date(swap.createdAt).toLocaleDateString()}
-                    </td>
-                    <td style={{ padding: '1rem' }}>
-                      <span style={{ 
-                        padding: '0.25rem 0.5rem',
-                        borderRadius: '4px',
-                        fontSize: '0.8rem',
-                        fontWeight: 'bold',
-                        background: swap.status === 'completed' ? '#4ade8044' : 
-                                  swap.status === 'pending' ? '#facc1544' : '#f8717144',
-                        color: swap.status === 'completed' ? '#4ade80' : 
-                               swap.status === 'pending' ? '#facc15' : '#f87171'
-                      }}>
-                        {swap.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* User Management Modal */}
-      {showUserModal && selectedUser && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.8)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: '#2a2f3a',
-            padding: '2rem',
-            borderRadius: '8px',
-            maxWidth: '500px',
-            width: '90%',
-            maxHeight: '80vh',
-            overflow: 'auto'
-          }}>
-            <h3>Manage User: {selectedUser.username}</h3>
-            <div style={{ marginBottom: '1rem' }}>
-              <p><strong>Email:</strong> {selectedUser.email}</p>
-              <p><strong>Points:</strong> {selectedUser.points || 0}</p>
-              <p><strong>Status:</strong> {selectedUser.status}</p>
-            </div>
-            
-            <div style={{ marginBottom: '1rem' }}>
-              <h4>Points Management</h4>
-              <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
-                <input
-                  type="number"
-                  placeholder="Amount"
-                  id="pointsAmount"
-                  style={{ padding: '0.5rem', borderRadius: '4px', border: '1px solid #3a3f4a', background: '#23272f', color: '#fff' }}
+              {/* Members & Points 2-Column Section */}
+              <div className="admin-split-grid">
+                <MembersManagement
+                  users={users}
+                  loading={loading}
+                  error={null}
+                  onSuspendUser={handleSuspendUser}
+                  onActivateUser={handleActivateUser}
+                  onBanUser={handleBanUser}
+                  actionLoadingId={actionLoadingId}
+                  onRetry={fetchAllAdminData}
                 />
-                <input
-                  type="text"
-                  placeholder="Reason"
-                  id="pointsReason"
-                  style={{ padding: '0.5rem', borderRadius: '4px', border: '1px solid #3a3f4a', background: '#23272f', color: '#fff', flex: 1 }}
+
+                <PointsAdjustmentForm
+                  users={users}
+                  onAwardBonus={handleAwardBonus}
+                  onApplyPenalty={handleApplyPenalty}
+                  loading={actionLoadingId !== null}
                 />
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <button
-                  onClick={() => {
-                    const amount = document.getElementById('pointsAmount').value;
-                    const reason = document.getElementById('pointsReason').value;
-                    if (amount && reason) {
-                      handlePointsAction(selectedUser._id, 'bonus', parseInt(amount), reason);
-                      setShowUserModal(false);
-                    }
-                  }}
-                  style={{
-                    background: '#4ade80',
-                    color: '#fff',
-                    padding: '0.5rem 1rem',
-                    borderRadius: '4px',
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Award Bonus
-                </button>
-                <button
-                  onClick={() => {
-                    const amount = document.getElementById('pointsAmount').value;
-                    const reason = document.getElementById('pointsReason').value;
-                    if (amount && reason) {
-                      handlePointsAction(selectedUser._id, 'penalty', parseInt(amount), reason);
-                      setShowUserModal(false);
-                    }
-                  }}
-                  style={{
-                    background: '#f87171',
-                    color: '#fff',
-                    padding: '0.5rem 1rem',
-                    borderRadius: '4px',
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Apply Penalty
-                </button>
-              </div>
-            </div>
-            
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button
-                onClick={() => setShowUserModal(false)}
-                style={{
-                  background: '#6b7280',
-                  color: '#fff',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* Item Rejection Modal */}
-      {showItemModal && selectedItem && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.8)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: '#2a2f3a',
-            padding: '2rem',
-            borderRadius: '8px',
-            maxWidth: '500px',
-            width: '90%'
-          }}>
-            <h3>Reject Item: {selectedItem.title}</h3>
-            <p style={{ marginBottom: '1rem' }}>Please provide a reason for rejection:</p>
-            <textarea
-              placeholder="Reason for rejection..."
-              id="rejectionReason"
-              style={{
-                width: '100%',
-                padding: '0.5rem',
-                borderRadius: '4px',
-                border: '1px solid #3a3f4a',
-                background: '#23272f',
-                color: '#fff',
-                minHeight: '100px',
-                marginBottom: '1rem'
-              }}
+              {/* Recent Admin Actions */}
+              <AdminActivityLog
+                actions={actions}
+                loading={loading}
+                error={null}
+                onRetry={fetchAllAdminData}
+              />
+            </>
+          )}
+
+          {activeTab === 'members' && (
+            <MembersManagement
+              users={users}
+              loading={loading}
+              error={error}
+              onSuspendUser={handleSuspendUser}
+              onActivateUser={handleActivateUser}
+              onBanUser={handleBanUser}
+              actionLoadingId={actionLoadingId}
+              onRetry={fetchAllAdminData}
             />
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button
-                onClick={() => setShowItemModal(false)}
-                style={{
-                  background: '#6b7280',
-                  color: '#fff',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  const reason = document.getElementById('rejectionReason').value;
-                  if (reason.trim()) {
-                    handleItemAction(selectedItem._id, 'reject', reason);
-                    setShowItemModal(false);
-                  }
-                }}
-                style={{
-                  background: '#f87171',
-                  color: '#fff',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                Reject Item
-              </button>
+          )}
+
+          {activeTab === 'points' && (
+            <div className="admin-split-grid">
+              <PointsAdjustmentForm
+                users={users}
+                onAwardBonus={handleAwardBonus}
+                onApplyPenalty={handleApplyPenalty}
+                loading={actionLoadingId !== null}
+              />
+              <AdminActivityLog
+                actions={actions.filter((a) => a.action === 'bonus' || a.action === 'penalty')}
+                loading={loading}
+                error={null}
+                onRetry={fetchAllAdminData}
+              />
             </div>
-          </div>
+          )}
+
+          {activeTab === 'mismatch' && (
+            <MismatchReportsQueue
+              reports={reports}
+              loading={loading}
+              error={error}
+              onResolve={handleResolveMismatchReport}
+              actionLoadingId={actionLoadingId}
+              onRetry={fetchAllAdminData}
+            />
+          )}
+
+          {activeTab === 'activity' && (
+            <AdminActivityLog
+              actions={actions}
+              loading={loading}
+              error={error}
+              onRetry={fetchAllAdminData}
+            />
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };
 
-export default AdminPanel; 
+export default AdminPanel;
