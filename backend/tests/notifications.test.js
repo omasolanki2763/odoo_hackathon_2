@@ -3,6 +3,7 @@ const { connect, disconnect } = require('./setup');
 const { generateToken } = require('../src/config/jwt');
 const User = require('../src/models/User');
 const Notification = require('../src/models/Notification');
+const notificationService = require('../src/services/notificationService');
 const app = require('../src/app');
 
 jest.setTimeout(120000);
@@ -156,27 +157,22 @@ describe('Notification API routes and caller isolation', () => {
     expect(checkDoc.isRead).toBe(false);
   });
 
-  test('updates allowlisted notification email preferences on PUT /api/auth/profile', async () => {
+  test('sanitizes 500 errors to generic SERVER_ERROR without leaking internals', async () => {
     const member = await createMember();
 
-    const updateRes = await request(app)
-      .put('/api/auth/profile')
-      .set('Authorization', `Bearer ${member.token}`)
-      .send({
-        preferences: {
-          notifications: {
-            newSwapRequests: true,
-            swapStatusChanges: true,
-            pointsActivity: true,
-            adminDecisions: false
-          }
-        }
-      });
+    // Mock notificationService to throw an internal error
+    const spy = jest
+      .spyOn(notificationService, 'getUserNotifications')
+      .mockRejectedValueOnce(new Error('MongoNetworkTimeoutException: host 10.0.0.1 failed'));
 
-    expect(updateRes.status).toBe(200);
-    const updatedUser = await User.findById(member.user._id);
-    expect(updatedUser.preferences.notifications.pointsActivity).toBe(true);
-    expect(updatedUser.preferences.notifications.adminDecisions).toBe(false);
-    expect(updatedUser.preferences.notifications.newSwapRequests).toBe(true);
+    const res = await request(app)
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${member.token}`);
+
+    expect(res.status).toBe(500);
+    expect(res.body.message).toBe('Internal server error');
+    expect(res.body.message).not.toContain('10.0.0.1');
+
+    spy.mockRestore();
   });
 });

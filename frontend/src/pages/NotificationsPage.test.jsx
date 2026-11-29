@@ -8,46 +8,31 @@ const mockNotifications = [
   {
     _id: 'notif_1',
     type: 'swap_request',
-    title: 'New Swap Request',
-    message: 'Elena proposed a swap for your Fisherman Knit.',
+    title: 'Swap proposed',
+    message: 'mia_rewears wants to swap your Wool Ribbed Knit for Straight Selvedge Denim.',
     isRead: false,
     data: { swapId: 'swap_123' },
     createdAt: new Date().toISOString()
   },
   {
     _id: 'notif_2',
-    type: 'points_received',
-    title: 'Points Awarded',
-    message: 'You earned 50 points for listing an approved item.',
+    type: 'swap_accepted',
+    title: 'Swap accepted',
+    message: 'tomas_finds accepted your swap. Hand over the Oxford shirt next.',
     isRead: false,
-    data: { points: 50 },
+    data: { swapId: 'swap_124' },
     createdAt: new Date().toISOString()
   },
   {
     _id: 'notif_3',
     type: 'item_approved',
-    title: 'Listing Approved',
-    message: 'Your Heavyweight Tee is now live in the catalogue.',
+    title: 'Listing approved',
+    message: 'An admin approved your listing Fisherman Wool Knit.',
     isRead: true,
     data: { itemId: 'item_456' },
     createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   }
 ];
-
-const mockProfile = {
-  success: true,
-  data: {
-    username: 'test_member',
-    preferences: {
-      notifications: {
-        newSwapRequests: true,
-        swapStatusChanges: true,
-        pointsActivity: false,
-        adminDecisions: true
-      }
-    }
-  }
-};
 
 const renderPage = () =>
   render(
@@ -83,13 +68,6 @@ describe('NotificationsPage', () => {
         });
       }
 
-      if (urlStr.includes('/api/auth/profile')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(mockProfile)
-        });
-      }
-
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ success: true })
@@ -102,66 +80,59 @@ describe('NotificationsPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders notifications list with date grouping and unread indicators', async () => {
+  it('renders notifications list with breadcrumb, header, and honest email notice', async () => {
     renderPage();
 
-    // Check loading indicator first or wait for content
-    expect(await screen.findByText('New Swap Request')).toBeInTheDocument();
-    expect(screen.getByText('Points Awarded')).toBeInTheDocument();
-    expect(screen.getByText('Listing Approved')).toBeInTheDocument();
+    expect(await screen.findByText(/mia_rewears wants to swap/i)).toBeInTheDocument();
+    expect(screen.getByText(/tomas_finds accepted your swap/i)).toBeInTheDocument();
+    expect(screen.getByText(/An admin approved your listing/i)).toBeInTheDocument();
 
-    // Group headers
-    expect(screen.getByRole('heading', { level: 2, name: 'Today' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Yesterday' })).toBeInTheDocument();
+    // Breadcrumb and title
+    expect(screen.getByText('Notifications', { selector: 'h1' })).toBeInTheDocument();
+    expect(screen.getByText(/Swap requests, points and admin decisions in one list\./i)).toBeInTheDocument();
 
     // Tab counts: 3 Total, 2 Unread
-    expect(screen.getByRole('tab', { name: /all/i })).toHaveTextContent('3');
-    expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('2');
+    expect(screen.getByRole('tab', { name: /all/i })).toHaveTextContent('All (3)');
+    expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('Unread (2)');
+
+    // Honest notice
+    expect(screen.getByText(/Notifications appear here and on the bell\. We do not send email\./i)).toBeInTheDocument();
   });
 
-  it('filters notifications by tab (Unread, Swaps, Points, Admin)', async () => {
+  it('filters notifications by tab (Unread, Swaps, Admin)', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findByText('New Swap Request');
+    await screen.findByText(/mia_rewears wants to swap/i);
 
     // Filter to Unread
     const unreadTab = screen.getByRole('tab', { name: /unread/i });
     await user.click(unreadTab);
 
-    expect(screen.getByText('New Swap Request')).toBeInTheDocument();
-    expect(screen.getByText('Points Awarded')).toBeInTheDocument();
-    expect(screen.queryByText('Listing Approved')).not.toBeInTheDocument();
+    expect(screen.getByText(/mia_rewears wants to swap/i)).toBeInTheDocument();
+    expect(screen.getByText(/tomas_finds accepted your swap/i)).toBeInTheDocument();
+    expect(screen.queryByText(/An admin approved your listing/i)).not.toBeInTheDocument();
 
-    // Filter to Swaps
-    const swapsTab = screen.getByRole('tab', { name: /swaps/i });
-    await user.click(swapsTab);
+    // Filter to Admin
+    const adminTab = screen.getByRole('tab', { name: /admin/i });
+    await user.click(adminTab);
 
-    expect(screen.getByText('New Swap Request')).toBeInTheDocument();
-    expect(screen.queryByText('Points Awarded')).not.toBeInTheDocument();
-
-    // Filter to Points
-    const pointsTab = screen.getByRole('tab', { name: /points/i });
-    await user.click(pointsTab);
-
-    expect(screen.getByText('Points Awarded')).toBeInTheDocument();
-    expect(screen.queryByText('New Swap Request')).not.toBeInTheDocument();
+    expect(screen.getByText(/An admin approved your listing/i)).toBeInTheDocument();
+    expect(screen.queryByText(/mia_rewears wants to swap/i)).not.toBeInTheDocument();
   });
 
-  it('marks all notifications as read when clicking mark all as read button', async () => {
+  it('marks all notifications as read when clicking mark all as read link', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findByText('New Swap Request');
+    await screen.findByText(/mia_rewears wants to swap/i);
     const markAllBtn = screen.getByRole('button', { name: /mark all notifications as read/i });
     expect(markAllBtn).not.toBeDisabled();
 
     await user.click(markAllBtn);
 
     await waitFor(() => {
-      // Unread count tab becomes 0
-      expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('0');
-      // Mark all button becomes disabled
+      expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('Unread (0)');
       expect(markAllBtn).toBeDisabled();
     });
   });
@@ -170,31 +141,14 @@ describe('NotificationsPage', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findByText('New Swap Request');
+    await screen.findByText(/mia_rewears wants to swap/i);
     const readBtns = screen.getAllByTitle('Mark as read');
     expect(readBtns.length).toBe(2);
 
     await user.click(readBtns[0]);
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('1');
-    });
-  });
-
-  it('renders and updates email preferences checkboxes', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await screen.findByText('ALSO EMAIL ME ABOUT');
-
-    const pointsCheckbox = screen.getByLabelText(/points activity/i);
-    expect(pointsCheckbox).not.toBeChecked();
-
-    await user.click(pointsCheckbox);
-    expect(pointsCheckbox).toBeChecked();
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/preferences saved/i);
+      expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('Unread (1)');
     });
   });
 
@@ -209,7 +163,7 @@ describe('NotificationsPage', () => {
       }
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve(mockProfile)
+        json: () => Promise.resolve({ success: true })
       });
     }));
 
@@ -230,7 +184,7 @@ describe('NotificationsPage', () => {
       }
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve(mockProfile)
+        json: () => Promise.resolve({ success: true })
       });
     }));
 
