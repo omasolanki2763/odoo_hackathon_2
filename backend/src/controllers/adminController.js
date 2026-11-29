@@ -60,7 +60,25 @@ class AdminController {
         .populate('userId', 'firstName lastName username email')
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limit);
+        .limit(limit)
+        .lean();
+
+      const userIds = items.map((it) => it.userId?._id).filter(Boolean);
+      const trustMap = await ratingService.getTrustSummariesForUsers(userIds);
+
+      const enrichedItems = items.map((it) => {
+        const trust = it.userId ? trustMap.get(String(it.userId._id)) : null;
+        return {
+          ...it,
+          userId: it.userId
+            ? {
+                ...it.userId,
+                rating: trust?.averageRating ?? null,
+                totalRatings: trust?.totalRatings ?? 0
+              }
+            : null
+        };
+      });
 
       const total = await Item.countDocuments({ status: 'pending' });
       const pagination = {
@@ -70,7 +88,7 @@ class AdminController {
         itemsPerPage: parseInt(limit)
       };
 
-      return successResponse(res, { items, pagination });
+      return successResponse(res, { items: enrichedItems, pagination });
     } catch (error) {
       return handleAdminError(res, error);
     }
@@ -126,7 +144,20 @@ class AdminController {
         .select('-password')
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limit);
+        .limit(limit)
+        .lean();
+
+      const userIds = users.map((u) => u._id).filter(Boolean);
+      const trustMap = await ratingService.getTrustSummariesForUsers(userIds);
+
+      const enrichedUsers = users.map((u) => {
+        const trust = trustMap.get(String(u._id));
+        return {
+          ...u,
+          rating: trust?.averageRating ?? null,
+          totalRatings: trust?.totalRatings ?? 0
+        };
+      });
 
       const total = await User.countDocuments(query);
       const pagination = {
@@ -136,7 +167,7 @@ class AdminController {
         itemsPerPage: parseInt(limit)
       };
 
-      return successResponse(res, { users, pagination });
+      return successResponse(res, { users: enrichedUsers, pagination });
     } catch (error) {
       return handleAdminError(res, error);
     }
@@ -207,6 +238,8 @@ class AdminController {
       const adminId = req.user._id;
 
       const item = await itemService.approveItem(id, adminId, req.body.reviewedAt);
+      const populatedItem = await Item.findById(id).populate('userId', 'username').lean();
+      const ownerUsername = populatedItem?.userId?.username || 'member';
 
       // Log admin action
       await AdminAction.create({
@@ -214,7 +247,12 @@ class AdminController {
         targetType: 'item',
         targetId: id,
         action: 'approve',
-        reason: 'Item approved by admin'
+        reason: `Approved ${item.title} (${ownerUsername})`,
+        details: {
+          targetTitle: item.title,
+          targetUsername: ownerUsername,
+          notes: 'Item approved by admin'
+        }
       });
 
       return successResponse(res, item, 'Item approved successfully');
@@ -231,6 +269,8 @@ class AdminController {
       const { reason } = req.body;
 
       const item = await itemService.rejectItem(id, adminId, reason);
+      const populatedItem = await Item.findById(id).populate('userId', 'username').lean();
+      const ownerUsername = populatedItem?.userId?.username || 'member';
 
       // Log admin action
       await AdminAction.create({
@@ -238,7 +278,12 @@ class AdminController {
         targetType: 'item',
         targetId: id,
         action: 'reject',
-        reason: reason || 'Item rejected by admin'
+        reason: `Rejected ${item.title} (${ownerUsername}): ${reason}`,
+        details: {
+          targetTitle: item.title,
+          targetUsername: ownerUsername,
+          notes: reason
+        }
       });
 
       return successResponse(res, item, 'Item rejected successfully');
@@ -295,7 +340,11 @@ class AdminController {
         targetType: 'user',
         targetId: id,
         action: 'suspend',
-        reason: reason || 'User suspended by admin'
+        reason: reason ? `Suspended member @${user.username}: ${reason}` : `Suspended member @${user.username}`,
+        details: {
+          targetUsername: user.username,
+          notes: reason || 'User suspended by admin'
+        }
       });
 
       return successResponse(res, user, 'User suspended successfully');
@@ -323,7 +372,11 @@ class AdminController {
         targetType: 'user',
         targetId: id,
         action: 'activate',
-        reason: reason || 'User activated by admin'
+        reason: reason ? `Activated member @${user.username}: ${reason}` : `Activated member @${user.username}`,
+        details: {
+          targetUsername: user.username,
+          notes: reason || 'User activated by admin'
+        }
       });
 
       return successResponse(res, user, 'User activated successfully');
@@ -351,7 +404,11 @@ class AdminController {
         targetType: 'user',
         targetId: id,
         action: 'ban',
-        reason: reason || 'User banned by admin'
+        reason: reason ? `Banned member @${user.username}: ${reason}` : `Banned member @${user.username}`,
+        details: {
+          targetUsername: user.username,
+          notes: reason || 'User banned by admin'
+        }
       });
 
       return successResponse(res, user, 'User banned successfully');
@@ -368,6 +425,7 @@ class AdminController {
       const { amount, reason } = req.body;
 
       const result = await pointsService.awardBonusPoints(id, amount, reason, { adminId });
+      const user = await User.findById(id);
 
       // Log admin action
       await AdminAction.create({
@@ -375,7 +433,12 @@ class AdminController {
         targetType: 'user',
         targetId: id,
         action: 'bonus',
-        reason: `Awarded ${amount} bonus points: ${reason}`
+        reason: `Awarded ${amount} bonus points to @${user?.username || 'member'}: ${reason}`,
+        details: {
+          targetUsername: user?.username || 'member',
+          amount,
+          notes: reason
+        }
       });
 
       return successResponse(res, result, 'Bonus points awarded successfully');
@@ -392,6 +455,7 @@ class AdminController {
       const { amount, reason } = req.body;
 
       const result = await pointsService.applyPenalty(id, amount, reason, { adminId });
+      const user = await User.findById(id);
 
       // Log admin action
       await AdminAction.create({
@@ -399,7 +463,12 @@ class AdminController {
         targetType: 'user',
         targetId: id,
         action: 'penalty',
-        reason: `Applied ${amount} penalty points: ${reason}`
+        reason: `Applied ${amount} penalty points to @${user?.username || 'member'}: ${reason}`,
+        details: {
+          targetUsername: user?.username || 'member',
+          amount,
+          notes: reason
+        }
       });
 
       return successResponse(res, result, 'Penalty applied successfully');

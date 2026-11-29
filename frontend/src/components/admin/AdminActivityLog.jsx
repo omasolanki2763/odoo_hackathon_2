@@ -11,27 +11,71 @@ const formatTime = (dateStr) => {
 };
 
 const formatActionText = (action) => {
-  if (action.reason) return action.reason;
-
-  const adminName = action.adminId?.username ? `@${action.adminId.username}` : 'Admin';
-  switch (action.action) {
-    case 'approve':
-      return `${adminName} approved item #${String(action.targetId).slice(-6)}`;
-    case 'reject':
-      return `${adminName} rejected item #${String(action.targetId).slice(-6)}`;
-    case 'suspend':
-      return `${adminName} suspended user #${String(action.targetId).slice(-6)}`;
-    case 'activate':
-      return `${adminName} activated user #${String(action.targetId).slice(-6)}`;
-    case 'ban':
-      return `${adminName} banned user #${String(action.targetId).slice(-6)}`;
-    case 'bonus':
-      return `${adminName} awarded bonus points`;
-    case 'penalty':
-      return `${adminName} applied point penalty`;
-    default:
-      return `${adminName} performed ${action.action || 'administrative action'}`;
+  // If specific human-readable reason already built (e.g. "Approved Fisherman Wool Knit (mia_rewears)")
+  if (action.reason && !action.reason.includes('by admin')) {
+    return action.reason;
   }
+
+  const targetTitle = action.details?.targetTitle;
+  const targetUsername = action.details?.targetUsername;
+
+  const actionVerb = (() => {
+    switch (action.action || action.actionType) {
+      case 'approve':
+      case 'item_approve':
+        return 'Approved listing';
+      case 'reject':
+      case 'item_reject':
+        return 'Rejected listing';
+      case 'delete':
+      case 'item_delete':
+        return 'Deleted listing';
+      case 'suspend':
+      case 'user_suspend':
+        return 'Suspended member';
+      case 'activate':
+      case 'user_activate':
+        return 'Activated member';
+      case 'ban':
+      case 'user_ban':
+        return 'Banned member';
+      case 'bonus':
+      case 'points_bonus':
+        return 'Awarded bonus points to';
+      case 'penalty':
+      case 'points_penalty':
+        return 'Applied points penalty to';
+      case 'refund':
+      case 'mismatch_resolve':
+        return 'Resolved mismatch report as refund for';
+      case 'dismiss':
+        return 'Dismissed mismatch report for';
+      default:
+        return action.action ? `${action.action.charAt(0).toUpperCase() + action.action.slice(1)} on` : 'Updated';
+    }
+  })();
+
+  if (targetTitle && targetUsername) {
+    return `${actionVerb} ${targetTitle} (@${targetUsername})`;
+  }
+
+  if (targetTitle) {
+    return `${actionVerb} ${targetTitle}`;
+  }
+
+  if (targetUsername) {
+    return `${actionVerb} @${targetUsername}`;
+  }
+
+  if (action.targetType && action.targetId) {
+    return `${actionVerb} ${action.targetType} #${String(action.targetId).slice(-6)}`;
+  }
+
+  if (action.details?.notes) {
+    return `${actionVerb}: ${action.details.notes}`;
+  }
+
+  return `${actionVerb} ${action.targetType || 'record'}`;
 };
 
 const AdminActivityLog = ({ actions = [], loading = false, error = null, onRetry }) => {
