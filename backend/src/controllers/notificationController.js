@@ -1,5 +1,5 @@
 const notificationService = require('../services/notificationService');
-const { successResponse, errorResponse, notFoundResponse, paginatedResponse } = require('../utils/response');
+const { successResponse, errorResponse, notFoundResponse, forbiddenResponse, paginatedResponse } = require('../utils/response');
 
 class NotificationController {
   // Get user's notifications
@@ -8,7 +8,9 @@ class NotificationController {
       const userId = req.user._id;
       const { page = 1, limit = 10, type, isRead } = req.query;
 
-      const filters = { type, isRead: isRead === 'true' };
+      const filters = {};
+      if (type) filters.type = type;
+      if (isRead !== undefined) filters.isRead = isRead === 'true';
       const result = await notificationService.getUserNotifications(userId, parseInt(page), parseInt(limit), filters);
 
       return paginatedResponse(res, result.notifications, result.pagination);
@@ -27,6 +29,9 @@ class NotificationController {
 
       return successResponse(res, notification);
     } catch (error) {
+      if (error.message.includes('Not authorized')) {
+        return forbiddenResponse(res, error.message);
+      }
       return notFoundResponse(res, error.message);
     }
   }
@@ -41,6 +46,12 @@ class NotificationController {
 
       return successResponse(res, notification, 'Notification marked as read');
     } catch (error) {
+      if (error.message.includes('Not authorized')) {
+        return forbiddenResponse(res, error.message);
+      }
+      if (error.message === 'Notification not found') {
+        return notFoundResponse(res, error.message);
+      }
       return errorResponse(res, error.message);
     }
   }
@@ -81,6 +92,12 @@ class NotificationController {
 
       return successResponse(res, result);
     } catch (error) {
+      if (error.message.includes('Not authorized')) {
+        return forbiddenResponse(res, error.message);
+      }
+      if (error.message === 'Notification not found') {
+        return notFoundResponse(res, error.message);
+      }
       return errorResponse(res, error.message);
     }
   }

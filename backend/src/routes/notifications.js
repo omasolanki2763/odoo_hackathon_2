@@ -6,17 +6,17 @@ const auth = require('../middleware/auth');
 // Get user's notifications
 router.get('/', auth, notificationController.getNotifications);
 
+// Get unread count (defined before /:id)
+router.get('/unread/count', auth, notificationController.getUnreadCount);
+
+// Mark all notifications as read (defined before /:id)
+router.put('/read-all', auth, notificationController.markAllAsRead);
+
 // Get notification by ID
 router.get('/:id', auth, notificationController.getNotificationById);
 
 // Mark notification as read
 router.put('/:id/read', auth, notificationController.markAsRead);
-
-// Mark all notifications as read
-router.put('/read-all', auth, notificationController.markAllAsRead);
-
-// Get unread count
-router.get('/unread/count', auth, notificationController.getUnreadCount);
 
 // Delete notification
 router.delete('/:id', auth, notificationController.deleteNotification);

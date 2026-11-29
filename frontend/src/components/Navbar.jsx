@@ -12,6 +12,7 @@ const NAV_LINKS = [
 const Navbar = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
 
@@ -19,16 +20,41 @@ const Navbar = () => {
   const location = useLocation();
   const avatarMenuRef = useRef(null);
 
+  const fetchUnreadCount = useCallback(async () => {
+    const token = getToken();
+    if (!token) {
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const res = await fetch('/api/notifications/unread/count', {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data && typeof json.data.unreadCount === 'number') {
+          setUnreadCount(json.data.unreadCount);
+        }
+      }
+    } catch {
+      // Fail silently on network errors
+    }
+  }, []);
+
   const checkAuth = useCallback(() => {
     const token = getToken();
     if (token) {
       setIsAuthenticated(true);
       setUser(getStoredUser() || {});
+      fetchUnreadCount();
     } else {
       setIsAuthenticated(false);
       setUser(null);
+      setUnreadCount(0);
     }
-  }, []);
+  }, [fetchUnreadCount]);
 
   useEffect(() => {
     checkAuth();
@@ -37,14 +63,20 @@ const Navbar = () => {
       checkAuth();
     };
 
+    const handleNotifUpdate = () => {
+      fetchUnreadCount();
+    };
+
     window.addEventListener('storage', handleAuthChange);
     window.addEventListener('auth-change', handleAuthChange);
+    window.addEventListener('notifications-updated', handleNotifUpdate);
 
     return () => {
       window.removeEventListener('storage', handleAuthChange);
       window.removeEventListener('auth-change', handleAuthChange);
+      window.removeEventListener('notifications-updated', handleNotifUpdate);
     };
-  }, [checkAuth]);
+  }, [checkAuth, fetchUnreadCount]);
 
   // Close menus on route navigation
   useEffect(() => {
@@ -133,6 +165,32 @@ const Navbar = () => {
                     <span className="shell-points-unit">PTS</span>
                   </Link>
 
+                  <Link
+                    to="/notifications"
+                    className={`shell-bell-btn${location.pathname === '/notifications' ? ' is-active' : ''}`}
+                    aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    {unreadCount > 0 && (
+                      <span className="shell-bell-badge font-number">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </Link>
+
                   <div className="shell-avatar-wrap" ref={avatarMenuRef}>
                     <button
                       type="button"
@@ -180,6 +238,16 @@ const Navbar = () => {
                           role="menuitem"
                         >
                           Dashboard
+                        </Link>
+                        <Link
+                          to="/notifications"
+                          className="shell-dropdown-item"
+                          role="menuitem"
+                        >
+                          <span>Notifications</span>
+                          {unreadCount > 0 && (
+                            <span className="shell-dropdown-badge font-number">{unreadCount}</span>
+                          )}
                         </Link>
                         <Link
                           to="/add-item"
@@ -290,14 +358,27 @@ const Navbar = () => {
               </NavLink>
             ))}
             {isAuthenticated && (
-              <NavLink
-                to="/points"
-                className={({ isActive }) =>
-                  `shell-mobile-link${isActive ? ' is-active' : ''}`
-                }
-              >
-                Points history
-              </NavLink>
+              <>
+                <NavLink
+                  to="/points"
+                  className={({ isActive }) =>
+                    `shell-mobile-link${isActive ? ' is-active' : ''}`
+                  }
+                >
+                  Points history
+                </NavLink>
+                <NavLink
+                  to="/notifications"
+                  className={({ isActive }) =>
+                    `shell-mobile-link${isActive ? ' is-active' : ''}`
+                  }
+                >
+                  <span>Notifications</span>
+                  {unreadCount > 0 && (
+                    <span className="shell-dropdown-badge font-number">{unreadCount}</span>
+                  )}
+                </NavLink>
+              </>
             )}
             {isAuthenticated && user?.isAdmin && (
               <NavLink

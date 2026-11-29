@@ -10,12 +10,21 @@
 // Top-level and profile fields a member may change on their own account.
 const EDITABLE_USER_FIELDS = ['firstName', 'lastName', 'username'];
 const EDITABLE_PROFILE_FIELDS = ['bio', 'avatar', 'location'];
+const EDITABLE_NOTIF_PREF_FIELDS = [
+  'email',
+  'push',
+  'newSwapRequests',
+  'swapStatusChanges',
+  'pointsActivity',
+  'adminDecisions',
+];
 
 /**
  * Copies only the editable fields from a request body into a `$set` object.
- * Values that are not strings are ignored, so an object or array cannot be
- * smuggled into a text field. Profile fields use dot paths (`profile.bio`),
- * which leaves fields that were not sent, such as `profile.joinDate`, intact.
+ * Values that are not strings (or booleans for notifications) are ignored,
+ * so an object or array cannot be smuggled into a text field. Profile fields
+ * use dot paths (`profile.bio`), which leaves fields that were not sent, such
+ * as `profile.joinDate`, intact.
  *
  * @param {object} body the raw request body
  * @returns {object} a `$set`-ready object holding only allowed string fields
@@ -34,6 +43,14 @@ const pickEditableProfileFields = (body = {}) => {
   for (const field of EDITABLE_PROFILE_FIELDS) {
     if (typeof profile[field] === 'string') {
       update[`profile.${field}`] = profile[field];
+    }
+  }
+
+  const prefs = source.preferences && typeof source.preferences === 'object' ? source.preferences : {};
+  const notifPrefs = prefs.notifications && typeof prefs.notifications === 'object' ? prefs.notifications : {};
+  for (const field of EDITABLE_NOTIF_PREF_FIELDS) {
+    if (typeof notifPrefs[field] === 'boolean') {
+      update[`preferences.notifications.${field}`] = notifPrefs[field];
     }
   }
 
@@ -59,6 +76,7 @@ const toProfileUpdateError = (error) => {
 module.exports = {
   EDITABLE_USER_FIELDS,
   EDITABLE_PROFILE_FIELDS,
+  EDITABLE_NOTIF_PREF_FIELDS,
   pickEditableProfileFields,
   toProfileUpdateError
 };
