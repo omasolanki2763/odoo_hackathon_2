@@ -115,7 +115,15 @@ const changePasswordValidator = [
     .withMessage('Password confirmation does not match password')
 ];
 
+const deleteAccountValidator = [
+  body('password')
+    .isString()
+    .notEmpty()
+    .withMessage('Enter your password to delete your account')
+];
+
 module.exports = {
+  deleteAccountValidator,
   registerValidator,
   loginValidator,
   updateProfileValidator,

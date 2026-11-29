@@ -2,6 +2,20 @@ const authService = require('../services/authService');
 const { MESSAGES } = require('../utils/constants');
 const { successResponse, errorResponse, createdResponse, unauthorizedResponse } = require('../utils/response');
 
+/**
+ * Answers with the error's own status and message when the service marked it
+ * as the member's mistake (4xx), and a generic 500 otherwise so internals
+ * never reach the browser.
+ * @param {object} res Express response
+ * @param {Error} error error thrown by authService
+ * @returns {object} the sent response
+ */
+const sendServiceError = (res, error) => {
+  const statusCode = error.statusCode || 500;
+  const message = statusCode >= 500 ? MESSAGES.SERVER_ERROR : error.message;
+  return errorResponse(res, message, statusCode);
+};
+
 class AuthController {
   // Register new user
   async register(req, res) {
@@ -81,7 +95,17 @@ class AuthController {
 
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendServiceError(res, error);
+    }
+  }
+
+  // Delete the signed-in member's own account (needs their password)
+  async deleteAccount(req, res) {
+    try {
+      const result = await authService.deleteAccount(req.user._id, req.body.password);
+      return successResponse(res, null, result.message);
+    } catch (error) {
+      return sendServiceError(res, error);
     }
   }
 

@@ -1,0 +1,220 @@
+/**
+ * Settings page backend tests: change password and delete account.
+ *
+ * Change password must answer 400 (not 500) when the current password is wrong.
+ * Delete account must ask for the member's password, refuse while a swap is
+ * still open, remove the member's unsold listings, scrub their personal data,
+ * and stop the account from signing in or showing a public profile.
+ * Runs against the in-memory Mongo harness in tests/setup.js.
+ */
+const request = require('supertest');
+const { connect, disconnect } = require('./setup');
+const { generateToken } = require('../src/config/jwt');
+const User = require('../src/models/User');
+const Item = require('../src/models/Item');
+const Swap = require('../src/models/Swap');
+const app = require('../src/app');
+
+jest.setTimeout(120000);
+
+const PASSWORD = 'Password1';
+const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+
+beforeAll(async () => {
+  process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-for-account-settings';
+  await connect();
+});
+
+afterAll(disconnect);
+
+afterEach(async () => {
+  await Promise.all([Swap.deleteMany({}), Item.deleteMany({}), User.deleteMany({})]);
+});
+
+let memberCounter = 0;
+
+/**
+ * Creates a member and a JWT that acts as them.
+ * @returns {Promise<{user: object, token: string}>} the stored user and its token
+ */
+const createMember = async () => {
+  memberCounter += 1;
+  const user = await User.create({
+    username: `settings_member_${memberCounter}`,
+    email: `settings_member_${memberCounter}@rewear.community`,
+    password: PASSWORD,
+    firstName: 'Clara',
+    lastName: 'Mendes',
+    profile: { bio: 'Mostly denim and knits.', location: 'Koramangala' }
+  });
+  return { user, token: generateToken(user._id) };
+};
+
+/**
+ * Creates a listing owned by `userId`.
+ * @param {object} userId owner id
+ * @param {object} overrides item fields to override (status, title...)
+ * @returns {Promise<object>} the stored item
+ */
+const createItem = (userId, overrides = {}) =>
+  Item.create({
+    userId,
+    title: 'Wool Knit Jumper',
+    description: 'Warm wool knit, worn twice.',
+    category: 'tops',
+    size: 'M',
+    condition: 'like-new',
+    gender: 'unisex',
+    pointsValue: 45,
+    status: 'available',
+    ...overrides
+  });
+
+/**
+ * Sends DELETE /api/auth/account as the given member.
+ * @param {string} token the member's JWT
+ * @param {object} body request body (password)
+ * @returns {Promise<object>} the supertest response
+ */
+const deleteAccount = (token, body) =>
+  request(app).delete('/api/auth/account').set('Authorization', `Bearer ${token}`).send(body);
+
+describe('PUT /api/auth/change-password', () => {
+  test('a wrong current password is a 400 with a clear message', async () => {
+    const member = await createMember();
+
+    const res = await request(app)
+      .put('/api/auth/change-password')
+      .set('Authorization', `Bearer ${member.token}`)
+      .send({ currentPassword: 'WrongPass1', newPassword: 'NewPass1', confirmPassword: 'NewPass1' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Current password is incorrect');
+  });
+
+  test('the right current password changes it, and the new one signs in', async () => {
+    const member = await createMember();
+
+    const res = await request(app)
+      .put('/api/auth/change-password')
+      .set('Authorization', `Bearer ${member.token}`)
+      .send({ currentPassword: PASSWORD, newPassword: 'NewPass1', confirmPassword: 'NewPass1' });
+    expect(res.status).toBe(200);
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: member.user.email, password: 'NewPass1' });
+    expect(login.status).toBe(200);
+  });
+});
+
+describe('DELETE /api/auth/account', () => {
+  test('needs a signed-in member', async () => {
+    const res = await request(app).delete('/api/auth/account').send({ password: PASSWORD });
+    expect(res.status).toBe(401);
+  });
+
+  test('needs the password in the body', async () => {
+    const member = await createMember();
+    const res = await deleteAccount(member.token, {});
+    expect(res.status).toBe(400);
+  });
+
+  test('refuses a wrong password and keeps the account', async () => {
+    const member = await createMember();
+
+    const res = await deleteAccount(member.token, { password: 'WrongPass1' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Password is incorrect');
+    const stored = await User.findById(member.user._id);
+    expect(stored.status).toBe('active');
+  });
+
+  test.each(['pending', 'accepted'])('refuses while a %s swap is open', async (status) => {
+    const member = await createMember();
+    const other = await createMember();
+    const item = await createItem(other.user._id, { status: 'reserved' });
+    await Swap.create({
+      requesterId: member.user._id,
+      itemOwnerId: other.user._id,
+      itemId: item._id,
+      type: 'redeem',
+      pointsOffered: 45,
+      status,
+      expiresAt: new Date(Date.now() + TWO_DAYS_MS)
+    });
+
+    const res = await deleteAccount(member.token, { password: PASSWORD });
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/finish or cancel/i);
+    const stored = await User.findById(member.user._id);
+    expect(stored.status).toBe('active');
+  });
+
+  test('removes unsold listings, keeps swapped ones, scrubs personal data', async () => {
+    const member = await createMember();
+    const other = await createMember();
+    const unsold = await createItem(member.user._id, { status: 'available' });
+    const waiting = await createItem(member.user._id, { status: 'pending', title: 'Chore Coat' });
+    const swapped = await createItem(member.user._id, { status: 'swapped', title: 'Old Denim' });
+    // A finished swap does not block deletion.
+    await Swap.create({
+      requesterId: other.user._id,
+      itemOwnerId: member.user._id,
+      itemId: swapped._id,
+      type: 'redeem',
+      pointsOffered: 45,
+      status: 'completed',
+      expiresAt: new Date(Date.now() + TWO_DAYS_MS)
+    });
+
+    const res = await deleteAccount(member.token, { password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(await Item.findById(unsold._id)).toBeNull();
+    expect(await Item.findById(waiting._id)).toBeNull();
+    expect(await Item.findById(swapped._id)).not.toBeNull();
+
+    const stored = await User.findById(member.user._id).select('+password');
+    expect(stored.status).toBe('deleted');
+    expect(stored.email).not.toBe(member.user.email);
+    expect(stored.username).not.toBe(member.user.username);
+    expect(stored.firstName).toBe('Former');
+    expect(stored.lastName).toBe('member');
+    expect(stored.profile.bio).toBeFalsy();
+    expect(stored.profile.location).toBeFalsy();
+    expect(await stored.comparePassword(PASSWORD)).toBe(false);
+  });
+
+  test('after deletion the old token, the login and the public profile stop working', async () => {
+    const member = await createMember();
+    await deleteAccount(member.token, { password: PASSWORD });
+
+    const profile = await request(app).get('/api/auth/profile').set('Authorization', `Bearer ${member.token}`);
+    expect(profile.status).toBe(401);
+
+    const login = await request(app).post('/api/auth/login').send({ email: member.user.email, password: PASSWORD });
+    expect(login.status).not.toBe(200);
+
+    const publicProfile = await request(app).get(`/api/users/${member.user.username}/public`);
+    expect(publicProfile.status).toBe(404);
+  });
+
+  test('the freed email can register again', async () => {
+    const member = await createMember();
+    await deleteAccount(member.token, { password: PASSWORD });
+
+    const res = await request(app).post('/api/auth/register').send({
+      username: 'clara_again',
+      email: member.user.email,
+      password: PASSWORD,
+      confirmPassword: PASSWORD,
+      firstName: 'Clara',
+      lastName: 'Mendes'
+    });
+
+    expect(res.status).toBe(201);
+  });
+});

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Item = require('../models/Item');
@@ -8,9 +9,41 @@ const Notification = require('../models/Notification');
 const PointsTransaction = require('../models/PointsTransaction');
 const swapService = require('./swapService');
 const ratingService = require('./ratingService');
-const { POINTS_TRANSACTION_TYPES, STARTER_POINTS } = require('../utils/constants');
+const {
+  POINTS_TRANSACTION_TYPES,
+  STARTER_POINTS,
+  STATUS_CODES,
+  SWAP_STATUSES,
+  ITEM_STATUSES
+} = require('../utils/constants');
 const { pickEditableProfileFields, toProfileUpdateError } = require('../utils/editableProfile');
 const { computePointsTotals } = require('../utils/pointsTotals');
+
+// A swap in one of these states still needs both members, so it blocks deletion.
+const OPEN_SWAP_STATUSES = [SWAP_STATUSES.PENDING, SWAP_STATUSES.ACCEPTED];
+// Listings that never changed hands are removed with the account. Swapped and
+// redeemed ones stay because other members' swap history points at them.
+const REMOVABLE_ITEM_STATUSES = [
+  ITEM_STATUSES.PENDING,
+  ITEM_STATUSES.APPROVED,
+  ITEM_STATUSES.REJECTED,
+  ITEM_STATUSES.AVAILABLE
+];
+const DELETED_STATUS = 'deleted';
+// 32 random bytes = a password nobody knows, so the old account can never sign in.
+const UNUSABLE_PASSWORD_BYTES = 32;
+
+/**
+ * Builds an error the controller turns into a 4xx answer with this message.
+ * @param {string} message text shown to the member
+ * @param {number} statusCode HTTP status to answer with
+ * @returns {Error} the error, carrying statusCode
+ */
+const clientError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
 
 class AuthService {
   // Register new user and record starter points in a single rollback-safe flow
@@ -179,7 +212,7 @@ class AuthService {
       // Verify current password
       const isCurrentPasswordValid = await user.comparePassword(currentPassword);
       if (!isCurrentPasswordValid) {
-        throw new Error('Current password is incorrect');
+        throw clientError('Current password is incorrect', STATUS_CODES.BAD_REQUEST);
       }
 
       // Update password
@@ -190,6 +223,61 @@ class AuthService {
     } catch (error) {
       throw error;
     }
+  }
+
+  /**
+   * Closes the member's own account.
+   *
+   * The user document is kept (past swaps and ratings reference it) but its
+   * personal data is replaced, the email and username are freed for re-use,
+   * the password becomes unknowable and the status becomes 'deleted', which
+   * the auth middleware and login already refuse.
+   *
+   * @param {string} userId the signed-in member
+   * @param {string} password their current password, to confirm it is really them
+   * @returns {Promise<{message: string}>} confirmation text
+   * @throws 400 wrong password, 404 no such account, 409 a swap is still open
+   */
+  async deleteAccount(userId, password) {
+    const user = await User.findById(userId).select('+password');
+    if (!user || user.status === DELETED_STATUS) {
+      throw clientError('User not found', STATUS_CODES.NOT_FOUND);
+    }
+
+    const isPasswordValid = await user.comparePassword(password);
+    if (!isPasswordValid) {
+      throw clientError('Password is incorrect', STATUS_CODES.BAD_REQUEST);
+    }
+
+    const hasOpenSwap = await Swap.exists({
+      status: { $in: OPEN_SWAP_STATUSES },
+      $or: [{ requesterId: user._id }, { itemOwnerId: user._id }]
+    });
+    if (hasOpenSwap) {
+      throw clientError(
+        'Finish or cancel your open swaps before deleting your account.',
+        STATUS_CODES.CONFLICT
+      );
+    }
+
+    await Promise.all([
+      Item.deleteMany({ userId: user._id, status: { $in: REMOVABLE_ITEM_STATUSES } }),
+      Notification.deleteMany({ userId: user._id })
+    ]);
+
+    const idText = String(user._id);
+    // "del_" + 24 hex characters: unique, and still matches the username rules.
+    user.username = `del_${idText}`;
+    // .invalid is a reserved top-level domain, so this address can never receive mail.
+    user.email = `deleted-${idText}@deleted.invalid`;
+    user.firstName = 'Former';
+    user.lastName = 'member';
+    user.profile = {};
+    user.password = crypto.randomBytes(UNUSABLE_PASSWORD_BYTES).toString('hex');
+    user.status = DELETED_STATUS;
+    await user.save();
+
+    return { message: 'Your account has been deleted' };
   }
 
   // Get user dashboard data (strictly scoped to caller)
