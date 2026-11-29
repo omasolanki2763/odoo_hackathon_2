@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 const MembersManagement = ({
   users = [],
@@ -10,25 +11,36 @@ const MembersManagement = ({
   actionLoadingId = null,
   onRetry
 }) => {
-  const [activeAction, setActiveAction] = useState(null); // { userId, type: 'suspend' | 'ban' }
+  const [activeAction, setActiveAction] = useState(null); // { userId, type: 'suspend' | 'ban', username }
   const [actionReason, setActionReason] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  const handleStartAction = (userId, type) => {
-    setActiveAction({ userId, type });
+  const handleStartAction = (userId, type, username) => {
+    setActiveAction({ userId, type, username });
     setActionReason('');
+    setActionError('');
   };
 
   const handleCancelAction = () => {
     setActiveAction(null);
     setActionReason('');
+    setActionError('');
   };
 
-  const handleConfirmAction = async (userId, type) => {
-    if (type === 'suspend') {
-      await onSuspendUser(userId, actionReason.trim());
-    } else if (type === 'ban') {
-      await onBanUser(userId, actionReason.trim());
+  const handleConfirmAction = async () => {
+    if (!activeAction) return;
+
+    if (activeAction.type === 'ban' && !actionReason.trim()) {
+      setActionError('A reason is required to ban a member.');
+      return;
     }
+
+    if (activeAction.type === 'suspend') {
+      await onSuspendUser(activeAction.userId, actionReason.trim());
+    } else if (activeAction.type === 'ban') {
+      await onBanUser(activeAction.userId, actionReason.trim());
+    }
+
     setActiveAction(null);
     setActionReason('');
   };
@@ -39,9 +51,9 @@ const MembersManagement = ({
         <div className="admin-section-header">
           <h2 className="admin-section-title font-label">MEMBERS</h2>
         </div>
-        <div className="admin-loading" role="status" aria-label="Loading members">
+        <div className="admin-loading" role="status" aria-label="Loading members list">
           <div className="admin-spinner" />
-          <span>Loading member roster...</span>
+          <span>Loading members...</span>
         </div>
       </section>
     );
@@ -85,7 +97,8 @@ const MembersManagement = ({
             const isThisAction = activeAction?.userId === user._id;
             const username = user.username || 'member';
             const initial = username.charAt(0).toUpperCase();
-            const rating = typeof user.rating === 'number' ? user.rating : (user.ratingAverage || 5.0);
+            const hasRating = typeof user.rating === 'number' && user.rating > 0;
+            const rating = hasRating ? user.rating : null;
             const status = user.status || 'active';
 
             return (
@@ -95,11 +108,17 @@ const MembersManagement = ({
                     {initial}
                   </div>
                   <div className="admin-listed-by">
-                    <span className="admin-member-name">{username}</span>
-                    <div className="admin-rating-stars" aria-label={`Rating ${rating.toFixed(1)} out of 5`}>
-                      <span>{'★'.repeat(Math.round(rating))}</span>
-                      <span className="admin-rating-num font-number">{rating.toFixed(1)}</span>
-                    </div>
+                    <Link to={`/members/${username}`} className="admin-member-name">
+                      {username}
+                    </Link>
+                    {hasRating ? (
+                      <div className="admin-rating-stars" aria-label={`Rating ${rating.toFixed(1)} out of 5`}>
+                        <span>{'★'.repeat(Math.round(rating))}</span>
+                        <span className="admin-rating-num font-number">{rating.toFixed(1)}</span>
+                      </div>
+                    ) : (
+                      <span className="admin-no-rating font-label">No ratings yet</span>
+                    )}
                   </div>
                 </div>
 
@@ -114,16 +133,18 @@ const MembersManagement = ({
                       <button
                         type="button"
                         className="admin-btn admin-btn-outline"
-                        onClick={() => handleStartAction(user._id, 'suspend')}
+                        onClick={() => handleStartAction(user._id, 'suspend', username)}
                         disabled={isRunning || isThisAction}
+                        aria-label={`Suspend member ${username}`}
                       >
                         Suspend
                       </button>
                       <button
                         type="button"
-                        className="admin-btn admin-btn-danger-outline"
-                        onClick={() => handleStartAction(user._id, 'ban')}
+                        className="admin-btn admin-btn-outline-danger"
+                        onClick={() => handleStartAction(user._id, 'ban', username)}
                         disabled={isRunning || isThisAction}
+                        aria-label={`Ban member ${username}`}
                       >
                         Ban
                       </button>
@@ -137,14 +158,16 @@ const MembersManagement = ({
                         className="admin-btn admin-btn-primary"
                         onClick={() => onActivateUser(user._id)}
                         disabled={isRunning || isThisAction}
+                        aria-label={`Activate member ${username}`}
                       >
                         {isRunning ? 'Activating...' : 'Activate'}
                       </button>
                       <button
                         type="button"
-                        className="admin-btn admin-btn-danger-outline"
-                        onClick={() => handleStartAction(user._id, 'ban')}
+                        className="admin-btn admin-btn-outline-danger"
+                        onClick={() => handleStartAction(user._id, 'ban', username)}
                         disabled={isRunning || isThisAction}
+                        aria-label={`Ban member ${username}`}
                       >
                         Ban
                       </button>
@@ -157,44 +180,66 @@ const MembersManagement = ({
                       className="admin-btn admin-btn-primary"
                       onClick={() => onActivateUser(user._id)}
                       disabled={isRunning || isThisAction}
+                      aria-label={`Re-activate banned member ${username}`}
                     >
                       {isRunning ? 'Activating...' : 'Activate'}
                     </button>
                   )}
                 </div>
 
-                {/* Inline confirmation for suspend/ban */}
+                {/* In-Page Inline Destructive Action Confirmation */}
                 {isThisAction && (
-                  <div className="admin-inline-confirm" style={{ width: '100%', marginTop: 'var(--space-2)' }}>
-                    <label htmlFor={`reason-${user._id}`} className="font-label" style={{ fontSize: 'var(--font-size-xs)' }}>
-                      Reason for {activeAction.type} (shown to member):
-                    </label>
-                    <input
-                      id={`reason-${user._id}`}
-                      type="text"
-                      className="admin-inline-input"
-                      placeholder={`e.g. Terms violation, multiple report complaints`}
-                      value={actionReason}
-                      onChange={(e) => setActionReason(e.target.value)}
-                      autoFocus
-                    />
-                    <div className="admin-inline-actions">
-                      <button
-                        type="button"
-                        className={`admin-btn ${activeAction.type === 'ban' ? 'admin-btn-danger-outline' : 'admin-btn-primary'}`}
-                        onClick={() => handleConfirmAction(user._id, activeAction.type)}
-                        disabled={isRunning}
-                      >
-                        {isRunning ? 'Processing...' : `Confirm ${activeAction.type.charAt(0).toUpperCase() + activeAction.type.slice(1)}`}
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-outline"
-                        onClick={handleCancelAction}
-                        disabled={isRunning}
-                      >
-                        Cancel
-                      </button>
+                  <div className="admin-member-action-prompt" role="region" aria-label={`Confirm ${activeAction.type} for ${username}`}>
+                    <div className="admin-confirm-box" style={{ marginTop: 'var(--space-2)' }}>
+                      <div className="admin-confirm-header">
+                        <span className="font-label" style={{ fontWeight: 600, color: 'var(--color-clay)' }}>
+                          CONFIRM {activeAction.type.toUpperCase()}
+                        </span>
+                        <p className="admin-confirm-prompt">
+                          {activeAction.type === 'ban'
+                            ? `Are you sure you want to permanently ban @${username}? A reason is required.`
+                            : `Suspend account for @${username}? The user will not be able to propose or accept swaps.`}
+                        </p>
+                      </div>
+
+                      <div className="admin-confirm-input-wrap">
+                        <label htmlFor={`member-action-reason-${user._id}`} className="admin-field-label">
+                          REASON {activeAction.type === 'ban' ? '*' : '(OPTIONAL)'}
+                        </label>
+                        <input
+                          id={`member-action-reason-${user._id}`}
+                          type="text"
+                          className="admin-input"
+                          placeholder={activeAction.type === 'ban' ? 'e.g. Counterfeit goods, harassment, or non-delivery' : 'e.g. Temporary dispute review'}
+                          value={actionReason}
+                          onChange={(e) => setActionReason(e.target.value)}
+                          autoFocus
+                        />
+                        {actionError && (
+                          <span className="admin-field-error font-label" role="alert">
+                            {actionError}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="admin-confirm-actions">
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-danger"
+                          onClick={handleConfirmAction}
+                          disabled={isRunning}
+                        >
+                          {isRunning ? 'Processing...' : `Confirm ${activeAction.type}`}
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-outline"
+                          onClick={handleCancelAction}
+                          disabled={isRunning}
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}

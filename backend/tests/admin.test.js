@@ -67,4 +67,45 @@ describe('Admin API security and error handling', () => {
     expect(res.body.message).toBe(MESSAGES.SERVER_ERROR);
     expect(res.body.message).not.toContain('sensitive connection info');
   });
+
+  test('admin pending items and users responses include real trust average ratings (or null)', async () => {
+    const admin = await createUser({ isAdmin: true });
+    const seller = await createUser({ isAdmin: false, username: 'seller_trust_test' });
+
+    // Create a pending item for seller
+    await Item.create({
+      title: 'Trust Test Knit',
+      description: 'Cozy wool knit',
+      category: 'tops',
+      size: 'M',
+      gender: 'unisex',
+      condition: 'good',
+      pointsValue: 25,
+      status: 'pending',
+      userId: seller.user._id
+    });
+
+    const pendingRes = await request(app)
+      .get('/api/admin/items/pending')
+      .set('Authorization', `Bearer ${admin.token}`);
+
+    expect(pendingRes.status).toBe(200);
+    const pendingItem = pendingRes.body.data.items.find((it) => it.title === 'Trust Test Knit');
+    expect(pendingItem).toBeDefined();
+    expect(pendingItem.userId).toBeDefined();
+    expect(pendingItem.userId.username).toBe('seller_trust_test');
+    // Seller has no ratings yet, so rating must be null (never default 5.0)
+    expect(pendingItem.userId.rating).toBeNull();
+    expect(pendingItem.userId.totalRatings).toBe(0);
+
+    const usersRes = await request(app)
+      .get('/api/admin/users')
+      .set('Authorization', `Bearer ${admin.token}`);
+
+    expect(usersRes.status).toBe(200);
+    const foundUser = usersRes.body.data.users.find((u) => u.username === 'seller_trust_test');
+    expect(foundUser).toBeDefined();
+    expect(foundUser.rating).toBeNull();
+    expect(foundUser.totalRatings).toBe(0);
+  });
 });

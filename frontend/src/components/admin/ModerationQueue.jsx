@@ -8,14 +8,48 @@ const formatDate = (dateStr) => {
 };
 
 const formatCondition = (condition) => {
-  switch (condition) {
-    case 'new': return 'Brand New (10/10)';
-    case 'like-new': return 'Like New (9.5/10)';
-    case 'good': return 'Good (8/10)';
-    case 'fair': return 'Fair (6/10)';
-    case 'worn': return 'Worn (4/10)';
-    default: return condition || 'Not specified';
+  if (!condition) return 'Not specified';
+  const c = String(condition).toLowerCase().trim();
+  switch (c) {
+    case 'brand-new':
+    case 'new':
+      return 'New';
+    case 'like-new':
+    case 'like new':
+      return 'Like new';
+    case 'good':
+      return 'Good';
+    case 'fair':
+      return 'Fair';
+    case 'worn':
+    case 'poor':
+      return 'Worn';
+    default:
+      return c.charAt(0).toUpperCase() + c.slice(1).replace(/-/g, ' ');
   }
+};
+
+const ItemThumbnail = ({ src }) => {
+  const [hasError, setHasError] = useState(false);
+
+  if (!src || hasError) {
+    return (
+      <div className="admin-item-thumb-placeholder" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      className="admin-item-thumb"
+      onError={() => setHasError(true)}
+    />
+  );
 };
 
 const ModerationQueue = ({
@@ -115,10 +149,11 @@ const ModerationQueue = ({
               {items.map((item) => {
                 const isItemActionRunning = actionLoadingId === item._id;
                 const isThisRejecting = rejectingId === item._id;
-                const user = item.userId || {};
+                const user = item.userId || item.user || {};
                 const username = user.username || 'member';
-                const rating = typeof user.rating === 'number' ? user.rating : (user.ratingAverage || 5.0);
-                const isLowRating = rating > 0 && rating < 3.5;
+                const hasRating = typeof user.rating === 'number' && user.rating > 0;
+                const rating = hasRating ? user.rating : null;
+                const isLowRating = hasRating && rating < 3.5;
                 const photoUrl = item.images?.[0] || item.image || null;
 
                 return (
@@ -126,19 +161,7 @@ const ModerationQueue = ({
                     <tr>
                       <td>
                         <div className="admin-item-cell">
-                          {photoUrl ? (
-                            <img
-                              src={photoUrl}
-                              alt={item.title}
-                              className="admin-item-thumb"
-                            />
-                          ) : (
-                            <div className="admin-item-thumb-placeholder" aria-hidden="true">
-                              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                                <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
-                              </svg>
-                            </div>
-                          )}
+                          <ItemThumbnail src={photoUrl} title={item.title} />
                           <div className="admin-item-info">
                             <Link to={`/items/${item._id}`} className="admin-item-title">
                               {item.title}
@@ -152,12 +175,18 @@ const ModerationQueue = ({
 
                       <td>
                         <div className="admin-listed-by">
-                          <span className="admin-member-name">{username}</span>
-                          <div className="admin-rating-stars" aria-label={`Rating ${rating.toFixed(1)} out of 5`}>
-                            <span>{'★'.repeat(Math.round(rating))}</span>
-                            <span>{'☆'.repeat(5 - Math.round(rating))}</span>
-                            <span className="admin-rating-num font-number">{rating.toFixed(1)}</span>
-                          </div>
+                          <Link to={`/members/${username}`} className="admin-member-name">
+                            {username}
+                          </Link>
+                          {hasRating ? (
+                            <div className="admin-rating-stars" aria-label={`Rating ${rating.toFixed(1)} out of 5`}>
+                              <span>{'★'.repeat(Math.round(rating))}</span>
+                              <span>{'☆'.repeat(Math.max(0, 5 - Math.round(rating)))}</span>
+                              <span className="admin-rating-num font-number">{rating.toFixed(1)}</span>
+                            </div>
+                          ) : (
+                            <span className="admin-no-rating font-label">No ratings yet</span>
+                          )}
                         </div>
                       </td>
 
@@ -172,9 +201,9 @@ const ModerationQueue = ({
                       </td>
 
                       <td>
-                        <span className="font-label" style={{ fontSize: 'var(--font-size-xs)' }}>
+                        <time className="font-label" style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-muted)' }} dateTime={item.createdAt}>
                           {formatDate(item.createdAt)}
-                        </span>
+                        </time>
                       </td>
 
                       <td>
@@ -186,11 +215,11 @@ const ModerationQueue = ({
                             disabled={isItemActionRunning || isThisRejecting}
                             aria-label={`Approve ${item.title}`}
                           >
-                            {isItemActionRunning ? 'Processing...' : 'Approve'}
+                            {isItemActionRunning && !isThisRejecting ? 'Approving...' : 'Approve'}
                           </button>
                           <button
                             type="button"
-                            className="admin-btn admin-btn-danger-outline"
+                            className="admin-btn admin-btn-outline"
                             onClick={() => handleStartReject(item._id)}
                             disabled={isItemActionRunning || isThisRejecting}
                             aria-label={`Reject ${item.title}`}
@@ -201,50 +230,62 @@ const ModerationQueue = ({
                       </td>
                     </tr>
 
-                    {/* Low rating warning if applicable */}
+                    {/* Low rating warning if member rating < 3.5 */}
                     {isLowRating && !isThisRejecting && (
-                      <tr>
-                        <td colSpan="6" style={{ padding: '0 var(--space-4) var(--space-3)' }}>
-                          <div className="admin-rating-warning" role="note">
-                            {username} is rated {rating.toFixed(1)}: check the photos and condition details closely before approving.
+                      <tr className="admin-warning-row">
+                        <td colSpan="6">
+                          <div className="admin-warning-banner" role="status">
+                            <span className="admin-warning-icon" aria-hidden="true">&#9888;</span>
+                            <span>
+                              Member has a low trust rating ({rating.toFixed(1)} / 5.0). Please inspect description and measurements closely before approving.
+                            </span>
                           </div>
                         </td>
                       </tr>
                     )}
 
-                    {/* In-line reject confirmation prompt */}
+                    {/* In-Page Inline Rejection Confirmation Prompt */}
                     {isThisRejecting && (
-                      <tr>
-                        <td colSpan="6" style={{ padding: '0 var(--space-4) var(--space-4)' }}>
-                          <div className="admin-inline-confirm" role="region" aria-label={`Reject reason for ${item.title}`}>
-                            <label htmlFor={`reject-reason-${item._id}`} className="font-label" style={{ fontSize: 'var(--font-size-xs)' }}>
-                              Rejection reason (shown to member):
-                            </label>
-                            <input
-                              id={`reject-reason-${item._id}`}
-                              type="text"
-                              className="admin-inline-input"
-                              placeholder="e.g. Unclear photos, brand label missing, condition mismatch"
-                              value={rejectReason}
-                              onChange={(e) => {
-                                setRejectReason(e.target.value);
-                                if (rejectError) setRejectError('');
-                              }}
-                              autoFocus
-                            />
-                            {rejectError && (
-                              <span style={{ color: 'var(--color-red)', fontSize: 'var(--font-size-xs)' }} role="alert">
-                                {rejectError}
+                      <tr className="admin-confirm-row">
+                        <td colSpan="6">
+                          <div className="admin-confirm-box" role="region" aria-label={`Reject confirmation for ${item.title}`}>
+                            <div className="admin-confirm-header">
+                              <span className="font-label" style={{ fontWeight: 600, color: 'var(--color-clay)' }}>
+                                REJECT LISTING
                               </span>
-                            )}
-                            <div className="admin-inline-actions">
+                              <p className="admin-confirm-prompt">
+                                Give a reason for rejecting "{item.title}". The seller will see this note in their notifications.
+                              </p>
+                            </div>
+
+                            <div className="admin-confirm-input-wrap">
+                              <label htmlFor={`reject-reason-${item._id}`} className="admin-field-label">
+                                REJECTION REASON *
+                              </label>
+                              <input
+                                id={`reject-reason-${item._id}`}
+                                type="text"
+                                className="admin-input"
+                                placeholder="e.g. Blurry tags, prohibited synthetic blend, or inaccurate condition"
+                                value={rejectReason}
+                                onChange={(e) => setRejectReason(e.target.value)}
+                                autoFocus
+                              />
+                              {rejectError && (
+                                <span className="admin-field-error font-label" role="alert">
+                                  {rejectError}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="admin-confirm-actions">
                               <button
                                 type="button"
-                                className="admin-btn admin-btn-danger-outline"
+                                className="admin-btn admin-btn-danger"
                                 onClick={() => handleConfirmReject(item._id)}
                                 disabled={isItemActionRunning}
                               >
-                                {isItemActionRunning ? 'Rejecting...' : 'Confirm Rejection'}
+                                {isItemActionRunning ? 'Rejecting...' : 'Confirm rejection'}
                               </button>
                               <button
                                 type="button"
