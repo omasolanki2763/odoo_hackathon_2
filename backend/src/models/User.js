@@ -83,7 +83,9 @@ const userSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['active', 'suspended', 'banned'],
+    // 'deleted' = the member closed their account. The record stays so past
+    // swaps and ratings still point at something, but it holds no personal data.
+    enum: ['active', 'suspended', 'banned', 'deleted'],
     default: 'active'
   }
 }, {

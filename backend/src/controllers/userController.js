@@ -57,7 +57,7 @@ class UserController {
       const user = await User.findOne({ username: username.trim() })
         .select('username firstName lastName profile stats createdAt status');
 
-      if (!user || user.status === 'banned') {
+      if (!user || user.status === 'banned' || user.status === 'deleted') {
         return notFoundResponse(res, 'Member not found');
       }
 
