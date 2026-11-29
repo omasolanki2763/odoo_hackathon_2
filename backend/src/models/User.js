@@ -70,6 +70,22 @@ const userSchema = new mongoose.Schema({
       push: {
         type: Boolean,
         default: true
+      },
+      newSwapRequests: {
+        type: Boolean,
+        default: true
+      },
+      swapStatusChanges: {
+        type: Boolean,
+        default: true
+      },
+      pointsActivity: {
+        type: Boolean,
+        default: false
+      },
+      adminDecisions: {
+        type: Boolean,
+        default: true
       }
     }
   },

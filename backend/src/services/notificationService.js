@@ -53,7 +53,7 @@ class NotificationService {
       }
 
       // Check ownership
-      if (notification.userId.toString() !== userId) {
+      if (notification.userId.toString() !== userId.toString()) {
         throw new Error('Not authorized to mark this notification as read');
       }
 
@@ -101,7 +101,7 @@ class NotificationService {
       }
 
       // Check ownership
-      if (notification.userId.toString() !== userId) {
+      if (notification.userId.toString() !== userId.toString()) {
         throw new Error('Not authorized to delete this notification');
       }
 
@@ -131,7 +131,7 @@ class NotificationService {
       }
 
       // Check ownership
-      if (notification.userId.toString() !== userId) {
+      if (notification.userId.toString() !== userId.toString()) {
         throw new Error('Not authorized to view this notification');
       }
 

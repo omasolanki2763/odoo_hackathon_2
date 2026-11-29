@@ -18,6 +18,7 @@ const SwapsPage = lazy(() => import('./pages/SwapsPage'));
 const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage'));
 const PointsPage = lazy(() => import('./pages/PointsPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 
 const LoadingSpinner = () => (
   <div className="app-shell-loading" role="status" aria-label="Loading page">
@@ -76,6 +77,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <PointsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute>
+                  <NotificationsPage />
                 </ProtectedRoute>
               }
             />
