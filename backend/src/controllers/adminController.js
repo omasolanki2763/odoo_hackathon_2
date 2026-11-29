@@ -7,6 +7,13 @@ const pointsService = require('../services/pointsService');
 const itemService = require('../services/itemService');
 const ratingService = require('../services/ratingService');
 const { successResponse, errorResponse, notFoundResponse } = require('../utils/response');
+const { MESSAGES } = require('../utils/constants');
+
+const handleAdminError = (res, error) => {
+  const statusCode = error.statusCode || 500;
+  const message = statusCode >= 500 ? MESSAGES.SERVER_ERROR : error.message;
+  return errorResponse(res, message, statusCode);
+};
 
 class AdminController {
   // Get admin dashboard stats
@@ -39,7 +46,7 @@ class AdminController {
 
       return successResponse(res, stats);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -65,7 +72,7 @@ class AdminController {
 
       return successResponse(res, { items, pagination });
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -95,7 +102,7 @@ class AdminController {
 
       return successResponse(res, { items, pagination });
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -131,7 +138,7 @@ class AdminController {
 
       return successResponse(res, { users, pagination });
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -163,7 +170,7 @@ class AdminController {
 
       return successResponse(res, { swaps, pagination });
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -189,7 +196,7 @@ class AdminController {
 
       return successResponse(res, { actions, pagination });
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -265,7 +272,7 @@ class AdminController {
 
       return successResponse(res, { message: 'Item deleted successfully' });
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -293,7 +300,7 @@ class AdminController {
 
       return successResponse(res, user, 'User suspended successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -321,7 +328,7 @@ class AdminController {
 
       return successResponse(res, user, 'User activated successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -349,7 +356,7 @@ class AdminController {
 
       return successResponse(res, user, 'User banned successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -373,7 +380,7 @@ class AdminController {
 
       return successResponse(res, result, 'Bonus points awarded successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -397,7 +404,7 @@ class AdminController {
 
       return successResponse(res, result, 'Penalty applied successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -449,7 +456,7 @@ class AdminController {
 
       return successResponse(res, stats);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return handleAdminError(res, error);
     }
   }
 
@@ -460,7 +467,7 @@ class AdminController {
       const result = await ratingService.listMismatchReports({ status, page, limit });
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message, error.statusCode || 500);
+      return handleAdminError(res, error);
     }
   }
 
@@ -473,7 +480,7 @@ class AdminController {
       const resolved = await ratingService.resolveMismatchReport(id, adminId, { action, adminNotes });
       return successResponse(res, resolved, `Mismatch report ${action}ed successfully`);
     } catch (error) {
-      return errorResponse(res, error.message, error.statusCode || 500);
+      return handleAdminError(res, error);
     }
   }
 }
