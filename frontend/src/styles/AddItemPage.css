@@ -1,18 +1,25 @@
 /* Editorial List-an-Item studio page — design tokens only */
 
-.add-item-page {
-  width: 100%;
-  padding-top: var(--space-5);
-  padding-bottom: var(--space-12);
-  color: var(--color-ink);
-  font-family: var(--font-ui);
+.add-item-page,
+.add-item-page * {
   box-sizing: border-box;
 }
 
-.add-item-page *,
-.add-item-page *::before,
-.add-item-page *::after {
-  box-sizing: border-box;
+.add-item-page button:focus:not(:focus-visible),
+.add-item-page a:focus:not(:focus-visible),
+.add-item-page input:focus:not(:focus-visible),
+.add-item-page textarea:focus:not(:focus-visible),
+.add-item-page select:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.add-item-page {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  min-height: 100vh;
+  width: 100%;
+  padding: var(--space-8) 0 var(--space-16);
+  font-family: var(--font-ui);
 }
 
 .add-item-page button,

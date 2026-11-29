@@ -154,6 +154,9 @@ describe('AddItemPage', () => {
 
     await user.click(screen.getByRole('radio', { name: /Like New/i }));
     expect(screen.getByText('90')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Other members can redeem this for 90 points once a moderator approves the listing/i)
+    ).toBeInTheDocument();
   });
 
   it('supports photo reordering, title-derived alt text, server alert handling, and approval-pending success links', async () => {
