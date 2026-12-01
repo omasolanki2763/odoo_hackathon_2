@@ -1,5 +1,6 @@
 const itemService = require('../services/itemService');
 const { MESSAGES, STATUS_CODES } = require('../utils/constants');
+const { toOwnListingPhotos } = require('../utils/listingPhotos');
 const imageService = require('../services/imageService');
 const { successResponse, errorResponse, notFoundResponse, createdResponse, paginatedResponse } = require('../utils/response');
 
@@ -115,6 +116,8 @@ class ItemController {
       if (req.files && req.files.length > 0) {
         const images = await imageService.processItemImages(req.files);
         itemData.images = images;
+      } else if (itemData.images !== undefined) {
+        itemData.images = toOwnListingPhotos(itemData.images, userId);
       }
 
       const item = await itemService.createItem(userId, itemData);

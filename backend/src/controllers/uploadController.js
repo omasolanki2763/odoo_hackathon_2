@@ -1,4 +1,5 @@
 const imageService = require('../services/imageService');
+const { listingPhotoFolder } = require('../utils/listingPhotos');
 const { successResponse, errorResponse, createdResponse } = require('../utils/response');
 const path = require('path');
 const fs = require('fs');
@@ -17,8 +18,13 @@ class UploadController {
       // Try to upload to Cloudinary, fallback to placeholder if not configured
       let result;
       try {
-        result = await imageService.uploadImage(req.file, 'rewear/items');
+        result = await imageService.uploadImage(req.file, listingPhotoFolder(req.user._id));
       } catch (cloudinaryError) {
+        // Never publish a stand-in as if it were the member's photo.
+        if (process.env.NODE_ENV === 'production') {
+          console.error('Photo upload failed:', cloudinaryError.message);
+          return errorResponse(res, 'We could not store your photos. Please try again.');
+        }
         console.log('Cloudinary not configured, using placeholder image');
         // Use a more reliable placeholder image service
         const placeholderUrl = `https://dummyimage.com/400x400/7dd3fc/181a1b&text=Item+Image`;
@@ -52,8 +58,13 @@ class UploadController {
       // Try to upload to Cloudinary, fallback to placeholder if not configured
       let results;
       try {
-        results = await imageService.uploadMultipleImages(req.files, 'rewear/items');
+        results = await imageService.uploadMultipleImages(req.files, listingPhotoFolder(req.user._id));
       } catch (cloudinaryError) {
+        // Never publish a stand-in as if it were the member's photo.
+        if (process.env.NODE_ENV === 'production') {
+          console.error('Photo upload failed:', cloudinaryError.message);
+          return errorResponse(res, 'We could not store your photos. Please try again.');
+        }
         console.log('Cloudinary not configured, using placeholder images');
         // Use more reliable placeholder images
         results = req.files.map((file, index) => {

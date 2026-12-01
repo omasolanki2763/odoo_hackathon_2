@@ -3,9 +3,18 @@ const User = require('../models/User');
 const swapService = require('./swapService');
 const ratingService = require('./ratingService');
 const { calculateItemPoints, generatePagination, escapeRegex } = require('../utils/helpers');
-const { PAGINATION, STATUS_CODES } = require('../utils/constants');
+const { PAGINATION, STATUS_CODES, ITEM_STATUSES } = require('../utils/constants');
 const { pickCreatableItemFields, pickEditableItemFields } = require('../utils/editableItem');
 const Notification = require('../models/Notification');
+
+// Once a listing is part of a swap or redemption its details must not change.
+const EDITABLE_ITEM_STATUSES = [
+  ITEM_STATUSES.PENDING,
+  ITEM_STATUSES.APPROVED,
+  ITEM_STATUSES.REJECTED,
+  ITEM_STATUSES.AVAILABLE
+];
+const NOT_EDITABLE_MESSAGE = 'This listing is part of a swap or redemption and cannot be edited';
 
 /**
  * Builds an error the controller answers with its own status and message.
@@ -221,8 +230,21 @@ class ItemService {
         throw itemError('Not authorized to update this item', STATUS_CODES.FORBIDDEN);
       }
 
+      if (!EDITABLE_ITEM_STATUSES.includes(item.status)) {
+        throw itemError(NOT_EDITABLE_MESSAGE, STATUS_CODES.CONFLICT);
+      }
+
       const changes = pickEditableItemFields(updateData);
+      if (Object.keys(changes).length === 0) {
+        return item;
+      }
+
+      // Save only if the status is still the one just read, so an edit cannot
+      // overwrite a reservation made in between.
+      item.$where = { status: item.status };
       Object.assign(item, changes);
+      // Edited content has not been reviewed yet.
+      item.status = ITEM_STATUSES.PENDING;
       if (changes.condition !== undefined || changes.category !== undefined) {
         item.pointsValue = calculateItemPoints(item.condition, item.category);
       }
@@ -230,6 +252,9 @@ class ItemService {
 
       return item;
     } catch (error) {
+      if (error.name === 'DocumentNotFoundError') {
+        throw itemError(NOT_EDITABLE_MESSAGE, STATUS_CODES.CONFLICT);
+      }
       throw error;
     }
   }
