@@ -28,6 +28,18 @@ const itemError = (message, statusCode) => {
   return error;
 };
 
+/**
+ * Explains why an admin decision matched no listing.
+ * @param {string} itemId the listing the admin acted on
+ * @returns {Promise<Error>} 404 when it is gone, otherwise 409
+ */
+const undecidableError = async (itemId) => {
+  const isPresent = await Item.exists({ _id: itemId });
+  return isPresent
+    ? itemError('This listing changed since you opened it. Reload and review it again.', STATUS_CODES.CONFLICT)
+    : itemError('Item not found', STATUS_CODES.NOT_FOUND);
+};
+
 const attachOwnerTrustSummaries = async (records) => {
   const isSingle = !Array.isArray(records);
   const list = isSingle ? (records ? [records] : []) : records;
@@ -307,16 +319,23 @@ class ItemService {
   }
 
   // Approve item (admin function)
-  async approveItem(itemId, adminId) {
+  async approveItem(itemId, adminId, reviewedAt) {
     try {
-      const item = await Item.findById(itemId);
-      if (!item) {
-        throw new Error('Item not found');
+      const reviewedDate = typeof reviewedAt === 'string' ? new Date(reviewedAt) : new Date(NaN);
+      if (Number.isNaN(reviewedDate.getTime())) {
+        throw itemError('Send the updatedAt of the version you reviewed', STATUS_CODES.BAD_REQUEST);
       }
 
-      // Update item status
-      item.status = 'available';
-      await item.save();
+      // Matching updatedAt approves exactly what the admin saw: an edit made
+      // after they opened it, or a listing already in a swap, matches nothing.
+      const item = await Item.findOneAndUpdate(
+        { _id: itemId, status: ITEM_STATUSES.PENDING, updatedAt: reviewedDate },
+        { $set: { status: ITEM_STATUSES.AVAILABLE } },
+        { new: true }
+      );
+      if (!item) {
+        throw await undecidableError(itemId);
+      }
 
       // Create notification for user
       await Notification.createNotification(
@@ -336,15 +355,14 @@ class ItemService {
   // Reject item (admin function)
   async rejectItem(itemId, adminId, reason) {
     try {
-      const item = await Item.findById(itemId);
+      const item = await Item.findOneAndUpdate(
+        { _id: itemId, status: { $in: EDITABLE_ITEM_STATUSES } },
+        { $set: { status: ITEM_STATUSES.REJECTED, adminNotes: reason } },
+        { new: true, runValidators: true }
+      );
       if (!item) {
-        throw new Error('Item not found');
+        throw await undecidableError(itemId);
       }
-
-      // Update item status
-      item.status = 'rejected';
-      item.adminNotes = reason;
-      await item.save();
 
       // Create notification for user
       await Notification.createNotification(

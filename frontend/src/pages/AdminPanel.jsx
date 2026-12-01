@@ -152,7 +152,9 @@ const AdminPanel = () => {
   const handleItemAction = async (itemId, action, reason = '') => {
     try {
       if (action === 'approve') {
-        await api.put(`/admin/items/${itemId}/approve`);
+        // Tells the server which version was on screen, so a later edit is not approved unseen.
+        const reviewedItem = [...pendingItems, ...allItems].find((item) => item._id === itemId);
+        await api.put(`/admin/items/${itemId}/approve`, { reviewedAt: reviewedItem?.updatedAt });
         showNotification('Item approved successfully');
       } else if (action === 'reject') {
         await api.put(`/admin/items/${itemId}/reject`, { reason });
