@@ -112,7 +112,8 @@ describe('JWT secret in production', () => {
   test.each([
     ['missing', ''],
     ['the public fallback', 'your-secret-key'],
-    ['too short to resist guessing', 'short-secret']
+    ['too short to resist guessing', 'short-secret'],
+    ['the sample from env.example', 'your-super-secret-jwt-key-change-this-in-production']
   ])('refuses to load when the secret is %s', (_label, secret) => {
     expect(() => loadInProduction(secret)).toThrow(/JWT_SECRET/);
   });
@@ -230,5 +231,130 @@ describe('sample data guard', () => {
     expect(() =>
       assertSafeSeedTarget('mongodb+srv://u:p@c.mongodb.net/rewear_demo?w=majority', STRONG_PASSWORD)
     ).not.toThrow();
+  });
+});
+
+describe('editing a listing that was already reviewed', () => {
+  test.each(['available', 'approved', 'rejected'])('a change to a listing that is %s sends it back to review', async (status) => {
+    const owner = await createMember();
+    const item = await createPendingItem(owner.user._id);
+    await Item.updateOne({ _id: item._id }, { status });
+
+    const res = await request(app).put(`/api/items/${item._id}`)
+      .set('Authorization', `Bearer ${owner.token}`).send({ condition: 'new' });
+
+    expect(res.status).toBe(200);
+    const stored = await Item.findById(item._id);
+    expect(stored.status).toBe('pending');
+    expect(stored.pointsValue).toBe(100);
+  });
+
+  test.each(['reserved', 'swapped', 'redeemed'])('a listing that is %s cannot be edited', async (status) => {
+    const owner = await createMember();
+    const item = await createPendingItem(owner.user._id);
+    await Item.updateOne({ _id: item._id }, { status });
+
+    const res = await request(app).put(`/api/items/${item._id}`)
+      .set('Authorization', `Bearer ${owner.token}`).send({ condition: 'new' });
+
+    expect(res.status).toBe(409);
+    const stored = await Item.findById(item._id);
+    expect(stored.status).toBe(status);
+    expect(stored.pointsValue).toBe(EXPECTED_POINTS);
+  });
+
+  test('a request that reserves the item mid-edit wins', async () => {
+    const owner = await createMember();
+    const item = await createPendingItem(owner.user._id);
+    await Item.updateOne({ _id: item._id }, { status: 'available' });
+    const realSave = Item.prototype.save;
+    const saveSpy = jest.spyOn(Item.prototype, 'save').mockImplementationOnce(async function reserveFirst() {
+      // Another member's request lands between this edit's read and its write.
+      await Item.updateOne({ _id: this._id }, { status: 'reserved' });
+      return realSave.call(this);
+    });
+
+    const res = await request(app).put(`/api/items/${item._id}`)
+      .set('Authorization', `Bearer ${owner.token}`).send({ condition: 'new' });
+    saveSpy.mockRestore();
+
+    expect(res.status).toBe(409);
+    expect((await Item.findById(item._id)).status).toBe('reserved');
+  });
+});
+
+describe('listing photos', () => {
+  const originalEnv = { NODE_ENV: process.env.NODE_ENV, CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || '' };
+
+  beforeEach(() => { process.env.CLOUDINARY_CLOUD_NAME = 'rewear-test'; });
+  afterEach(() => { Object.assign(process.env, originalEnv); });
+
+  const photoUrl = (userId, name = 'abc123.jpg') =>
+    `https://res.cloudinary.com/rewear-test/image/upload/v1700000000/rewear/items/${userId}/${name}`;
+
+  const createWithImages = (token, images) =>
+    request(app).post('/api/items').set('Authorization', `Bearer ${token}`).send({ ...validItem, images });
+
+  test('a photo this member uploaded is accepted, with its id taken from the URL', async () => {
+    const member = await createMember();
+    const url = photoUrl(member.user._id);
+
+    const res = await createWithImages(member.token, [{ url, publicId: 'rewear/items/victim/photo' }]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.images[0]).toMatchObject({
+      url, publicId: `rewear/items/${member.user._id}/abc123`, isPrimary: true
+    });
+  });
+
+  test('photos from elsewhere, or from another member, are refused', async () => {
+    const member = await createMember();
+    const other = await createMember();
+    const refused = [
+      'https://evil.example/tracker.png',
+      'javascript:alert(1)',
+      photoUrl(other.user._id),
+      `${photoUrl(member.user._id)}?next=https://evil.example`,
+      photoUrl(member.user._id).replace('rewear-test', 'someone-else'),
+      photoUrl(member.user._id, '../photo.jpg'),
+      { $gt: '' }
+    ];
+
+    for (const url of refused) {
+      const res = await createWithImages(member.token, [{ url }]);
+      expect({ url, status: res.status }).toEqual({ url, status: 400 });
+    }
+  });
+
+  test('more than five photos, or photos that are not a list, are refused', async () => {
+    const member = await createMember();
+    const url = photoUrl(member.user._id);
+
+    expect((await createWithImages(member.token, Array(6).fill({ url }))).status).toBe(400);
+    expect((await createWithImages(member.token, { url })).status).toBe(400);
+  });
+
+  test('uploads are stored in the uploader\'s own folder', async () => {
+    const member = await createMember();
+    const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockResolvedValue([]);
+
+    await request(app).post('/api/upload/multiple').set('Authorization', `Bearer ${member.token}`)
+      .attach('images', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+
+    expect(uploadSpy).toHaveBeenCalledWith(expect.anything(), `rewear/items/${member.user._id}`);
+    uploadSpy.mockRestore();
+  });
+
+  test('production reports a failed upload instead of showing a stand-in photo', async () => {
+    const member = await createMember();
+    const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockRejectedValue(new Error('bad api key'));
+    process.env.NODE_ENV = 'production';
+
+    const res = await request(app).post('/api/upload/multiple').set('Authorization', `Bearer ${member.token}`)
+      .attach('images', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toMatch(/bad api key|dummyimage/);
+    uploadSpy.mockRestore();
   });
 });

@@ -3,10 +3,13 @@ const jwt = require('jsonwebtoken');
 // Local-only convenience. It is public in this repository, so production must never use it.
 const DEVELOPMENT_SECRET = 'your-secret-key';
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
+// Sample values published in this repository's documentation start like this.
+const SAMPLE_SECRET_PREFIX = 'your-';
 
 if (
   process.env.NODE_ENV === 'production' &&
-  (process.env.JWT_SECRET || '').length < MIN_PRODUCTION_SECRET_LENGTH
+  ((process.env.JWT_SECRET || '').length < MIN_PRODUCTION_SECRET_LENGTH ||
+    process.env.JWT_SECRET.startsWith(SAMPLE_SECRET_PREFIX))
 ) {
   // Refuse to start: with a guessable secret anyone could sign an admin login.
   throw new Error(`JWT_SECRET must be set to at least ${MIN_PRODUCTION_SECRET_LENGTH} random characters in production`);
