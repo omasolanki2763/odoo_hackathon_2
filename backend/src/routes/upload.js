@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const uploadController = require('../controllers/uploadController');
 const auth = require('../middleware/auth');
+const admin = require('../middleware/admin');
 const { uploadSingle, uploadMultiple } = require('../middleware/upload');
 const { uploadLimiter } = require('../middleware/rateLimiter');
 
@@ -20,7 +21,7 @@ router.post('/test', (req, res) => {
   });
 });
 
-// Delete image
-router.delete('/:publicId', auth, uploadController.deleteImage);
+// Delete image. Admin only: photos carry no owner, so a member could delete anyone's.
+router.delete('/:publicId', admin, uploadController.deleteImage);
 
 module.exports = router; 

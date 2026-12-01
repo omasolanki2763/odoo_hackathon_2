@@ -1,7 +1,5 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 
 // Import models
 const User = require('../src/models/User');
@@ -11,9 +9,16 @@ const Swap = require('../src/models/Swap');
 const Notification = require('../src/models/Notification');
 
 const connectDB = require('../src/config/database');
+const { assertSafeSeedTarget } = require('./seedGuard');
+
+// Shared by the sample members only. The admin password comes from the environment.
+const DEMO_MEMBER_PASSWORD = 'Password123';
 
 const seedData = async () => {
   try {
+    // Must come before any connection: the next steps erase data.
+    assertSafeSeedTarget(process.env.MONGODB_URI, process.env.SEED_ADMIN_PASSWORD);
+
     // Connect to database
     await connectDB();
     console.log('📦 Connected to MongoDB');
@@ -38,13 +43,11 @@ const seedData = async () => {
     console.log('📂 Created categories');
 
     // Create users
-    const hashedPassword = await bcrypt.hash('Password123', 12);
-    
     const users = await User.create([
       {
         username: 'john_doe',
         email: 'john@example.com',
-        password: hashedPassword,
+        password: DEMO_MEMBER_PASSWORD,
         firstName: 'John',
         lastName: 'Doe',
         profile: {
@@ -66,7 +69,7 @@ const seedData = async () => {
       {
         username: 'jane_smith',
         email: 'jane@example.com',
-        password: hashedPassword,
+        password: DEMO_MEMBER_PASSWORD,
         firstName: 'Jane',
         lastName: 'Smith',
         profile: {
@@ -88,7 +91,7 @@ const seedData = async () => {
       {
         username: 'admin_user',
         email: 'admin@rewear.com',
-        password: hashedPassword,
+        password: process.env.SEED_ADMIN_PASSWORD,
         firstName: 'Admin',
         lastName: 'User',
         profile: {
@@ -110,7 +113,7 @@ const seedData = async () => {
       {
         username: 'mike_wilson',
         email: 'mike@example.com',
-        password: hashedPassword,
+        password: DEMO_MEMBER_PASSWORD,
         firstName: 'Mike',
         lastName: 'Wilson',
         profile: {
@@ -413,7 +416,7 @@ const seedData = async () => {
     
     console.log('\n🔑 Test Credentials:');
     console.log('Regular User: john@example.com / Password123');
-    console.log('Admin User: admin@rewear.com / Password123');
+    console.log('Admin User: admin@rewear.com / (the SEED_ADMIN_PASSWORD you set)');
     
     console.log('\n📝 Next Steps:');
     console.log('1. Test the registration endpoint');

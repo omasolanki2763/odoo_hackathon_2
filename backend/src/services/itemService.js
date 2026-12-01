@@ -3,8 +3,21 @@ const User = require('../models/User');
 const swapService = require('./swapService');
 const ratingService = require('./ratingService');
 const { calculateItemPoints, generatePagination, escapeRegex } = require('../utils/helpers');
-const { PAGINATION } = require('../utils/constants');
+const { PAGINATION, STATUS_CODES } = require('../utils/constants');
+const { pickCreatableItemFields, pickEditableItemFields } = require('../utils/editableItem');
 const Notification = require('../models/Notification');
+
+/**
+ * Builds an error the controller answers with its own status and message.
+ * @param {string} message text shown to the member
+ * @param {number} statusCode HTTP status to answer with
+ * @returns {Error} the error, carrying statusCode
+ */
+const itemError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
 
 const attachOwnerTrustSummaries = async (records) => {
   const isSingle = !Array.isArray(records);
@@ -82,14 +95,12 @@ class ItemService {
   // Create new item
   async createItem(userId, itemData) {
     try {
-      // Calculate points value if not provided
-      if (!itemData.pointsValue) {
-        itemData.pointsValue = calculateItemPoints(itemData.condition, itemData.category);
-      }
+      const allowedFields = pickCreatableItemFields(itemData);
 
-      // Create item
+      // The server always sets the price, and the model starts every listing as pending.
       const item = new Item({
-        ...itemData,
+        ...allowedFields,
+        pointsValue: calculateItemPoints(allowedFields.condition, allowedFields.category),
         userId
       });
 
@@ -202,16 +213,19 @@ class ItemService {
     try {
       const item = await Item.findById(itemId);
       if (!item) {
-        throw new Error('Item not found');
+        throw itemError('Item not found', STATUS_CODES.NOT_FOUND);
       }
 
       // Check ownership
       if (item.userId.toString() !== String(userId)) {
-        throw new Error('Not authorized to update this item');
+        throw itemError('Not authorized to update this item', STATUS_CODES.FORBIDDEN);
       }
 
-      // Update item
-      Object.assign(item, updateData);
+      const changes = pickEditableItemFields(updateData);
+      Object.assign(item, changes);
+      if (changes.condition !== undefined || changes.category !== undefined) {
+        item.pointsValue = calculateItemPoints(item.condition, item.category);
+      }
       await item.save();
 
       return item;

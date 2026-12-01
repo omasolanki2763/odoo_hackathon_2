@@ -13,8 +13,8 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  // Add timeout to prevent hanging requests
-  timeout: 10000,
+  // A sleeping free-tier server can take about a minute to answer its first request.
+  timeout: 75000,
 });
 
 // Add request interceptor to include auth token

@@ -1,6 +1,21 @@
 const itemService = require('../services/itemService');
+const { MESSAGES, STATUS_CODES } = require('../utils/constants');
 const imageService = require('../services/imageService');
 const { successResponse, errorResponse, notFoundResponse, createdResponse, paginatedResponse } = require('../utils/response');
+
+/**
+ * Answers with the member's own mistake (4xx) as written, and with a generic
+ * message for anything unexpected so internals never reach the browser.
+ * @param {object} res Express response
+ * @param {Error} error error thrown by itemService or Mongoose
+ * @returns {object} the sent response
+ */
+const sendItemError = (res, error) => {
+  const statusCode = error.statusCode
+    || (error.name === 'ValidationError' ? STATUS_CODES.BAD_REQUEST : STATUS_CODES.INTERNAL_SERVER_ERROR);
+  const message = statusCode >= STATUS_CODES.INTERNAL_SERVER_ERROR ? MESSAGES.SERVER_ERROR : error.message;
+  return errorResponse(res, message, statusCode);
+};
 
 class ItemController {
   // Get all items with filtering
@@ -106,7 +121,7 @@ class ItemController {
 
       return createdResponse(res, item, 'Item created successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -127,7 +142,7 @@ class ItemController {
 
       return successResponse(res, item, 'Item updated successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
