@@ -221,9 +221,6 @@ const createItemValidator = [
       return true;
     }),
   
-  body('pointsValue')
-    .isInt({ min: 1 })
-    .withMessage('Points value must be a positive integer'),
   
   body('location.city')
     .optional()

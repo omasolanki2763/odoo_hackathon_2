@@ -7,6 +7,12 @@ const admin = async (req, res, next) => {
       if (err) return next(err);
     });
 
+    // auth has already answered 401. Answering again would throw and, in
+    // Express 4, take the whole process down.
+    if (!req.user) {
+      return undefined;
+    }
+
     // Check if user is admin
     if (!req.user.isAdmin) {
       return res.status(403).json({

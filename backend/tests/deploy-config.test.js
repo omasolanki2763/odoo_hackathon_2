@@ -6,6 +6,7 @@
 
 // Configure environment for production proxy testing before importing app
 process.env.NODE_ENV = 'production';
+process.env.JWT_SECRET = 'test-only-secret-that-is-long-enough-for-production';
 process.env.FRONTEND_URL = 'https://rewear.pages.dev';
 
 jest.setTimeout(25000);
