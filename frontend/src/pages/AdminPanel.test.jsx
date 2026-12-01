@@ -27,11 +27,14 @@ const mockPendingItems = {
         category: 'outerwear',
         condition: 'good',
         pointsValue: 60,
+        images: [{ url: '/demo-photos/wool-knit-sweater.jpg', isPrimary: true }],
         createdAt: '2026-11-13T10:00:00.000Z',
+        updatedAt: '2026-11-13T10:00:00.000Z',
         userId: {
           _id: 'user_201',
           username: 'mia_rewears',
-          ratingAverage: 4.7
+          rating: 5.0,
+          totalRatings: 1
         }
       }
     ],
@@ -43,16 +46,28 @@ const mockUsers = {
   data: {
     users: [
       {
+        _id: 'user_admin_1',
+        username: 'owen_admin',
+        status: 'active',
+        isAdmin: true,
+        rating: null,
+        totalRatings: 0
+      },
+      {
         _id: 'user_201',
         username: 'mia_rewears',
         status: 'active',
-        ratingAverage: 4.7
+        isAdmin: false,
+        rating: 5.0,
+        totalRatings: 1
       },
       {
         _id: 'user_202',
         username: 'kavita_r',
         status: 'suspended',
-        ratingAverage: 3.1
+        isAdmin: false,
+        rating: 3.1,
+        totalRatings: 2
       }
     ],
     pagination: { totalPages: 1 }
@@ -231,5 +246,28 @@ describe('AdminPanel', () => {
 
     expect(await screen.findByText('Access Restricted')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /return to member dashboard/i })).toBeInTheDocument();
+  });
+
+  it('renders item image from images[0].url, real ratings, outlined red Ban button, and hides actions on admin rows', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Fisherman Wool Knit')).toBeInTheDocument();
+
+    // Item thumbnail uses relative URL from images[0].url
+    const thumbImg = document.querySelector('img.admin-item-thumb');
+    expect(thumbImg).not.toBeNull();
+    expect(thumbImg).toHaveAttribute('src', '/demo-photos/wool-knit-sweater.jpg');
+
+    // Real 5.0 rating is shown in both queue and members
+    expect(screen.getAllByText('5.0').length).toBeGreaterThanOrEqual(2);
+
+    // Non-admin member has Suspend and outlined red Ban buttons
+    expect(screen.getByRole('button', { name: /suspend member mia_rewears/i })).toBeInTheDocument();
+    const banBtn = screen.getByRole('button', { name: /ban member mia_rewears/i });
+    expect(banBtn).toHaveClass('admin-btn-danger-outline');
+
+    // Admin row has no suspend or ban buttons
+    expect(screen.queryByRole('button', { name: /suspend member owen_admin/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ban member owen_admin/i })).not.toBeInTheDocument();
   });
 });

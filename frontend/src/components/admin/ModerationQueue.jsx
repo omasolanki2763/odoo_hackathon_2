@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+
+const getItemImageUrl = (item) => {
+  if (!item?.images || item.images.length === 0) return item?.image || null;
+  const primary = item.images.find((img) => img && img.isPrimary && img.url);
+  if (primary?.url) return primary.url;
+  const first = item.images[0];
+  if (typeof first === 'string') return first;
+  return first?.url || item?.image || null;
+};
 
 const formatDate = (dateStr) => {
   if (!dateStr) return '';
@@ -31,6 +40,10 @@ const formatCondition = (condition) => {
 
 const ItemThumbnail = ({ src }) => {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
 
   if (!src || hasError) {
     return (
@@ -154,7 +167,7 @@ const ModerationQueue = ({
                 const hasRating = typeof user.rating === 'number' && user.rating > 0;
                 const rating = hasRating ? user.rating : null;
                 const isLowRating = hasRating && rating < 3.5;
-                const photoUrl = item.images?.[0] || item.image || null;
+                const photoUrl = getItemImageUrl(item);
 
                 return (
                   <React.Fragment key={item._id}>

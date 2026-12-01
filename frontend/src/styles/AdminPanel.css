@@ -389,7 +389,7 @@
 .admin-btn-danger-outline {
   background: var(--color-card);
   color: var(--color-red);
-  border: 1.5px solid var(--color-border);
+  border: 1.5px solid var(--color-red);
 }
 
 .admin-btn-danger-outline:hover:not(:disabled) {
@@ -397,9 +397,113 @@
   background: var(--color-red-bg);
 }
 
+.admin-btn-danger {
+  background: var(--color-red);
+  color: var(--color-card);
+  border: 1.5px solid var(--color-red);
+}
+
+.admin-btn-danger:hover:not(:disabled) {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
 .admin-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* In-line Reject / Member Action Confirm Boxes */
+.admin-member-action-prompt {
+  width: 100%;
+  flex-basis: 100%;
+}
+
+.admin-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-tint);
+  border: 1px solid var(--color-border);
+}
+
+.admin-confirm-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.admin-confirm-prompt {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-base);
+  color: var(--color-ink);
+  line-height: var(--line-height-normal);
+}
+
+.admin-confirm-input-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.admin-field-label {
+  font-family: var(--font-label);
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
+}
+
+.admin-input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-card);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-none);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  color: var(--color-ink);
+  box-sizing: border-box;
+}
+
+.admin-input:focus {
+  outline: 2px solid var(--color-clay);
+  outline-offset: 1px;
+}
+
+.admin-field-error {
+  color: var(--color-red);
+  font-size: var(--font-size-xs);
+}
+
+.admin-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.admin-warning-row td {
+  padding-top: 0;
+}
+
+.admin-warning-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-amber-bg);
+  border-left: 3px solid var(--color-amber);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-xs);
+  color: var(--color-amber);
+}
+
+.admin-warning-icon {
+  flex-shrink: 0;
 }
 
 /* In-line Reject Form inside Table Row */
@@ -716,6 +820,15 @@
 
   .admin-split-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-page {
+    margin-left: calc(-1 * var(--space-4));
+    margin-right: calc(-1 * var(--space-4));
+    width: auto;
+    padding: var(--space-5) 0 var(--space-12);
   }
 }
 
