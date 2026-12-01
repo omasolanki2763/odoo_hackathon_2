@@ -1,3 +1,4 @@
+const { serviceErrorResponse } = require('../utils/serviceError');
 const User = require('../models/User');
 const Item = require('../models/Item');
 const Swap = require('../models/Swap');
@@ -198,7 +199,7 @@ class AdminController {
       const { id } = req.params;
       const adminId = req.user._id;
 
-      const item = await itemService.approveItem(id, adminId);
+      const item = await itemService.approveItem(id, adminId, req.body.reviewedAt);
 
       // Log admin action
       await AdminAction.create({
@@ -211,7 +212,7 @@ class AdminController {
 
       return successResponse(res, item, 'Item approved successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return serviceErrorResponse(res, error);
     }
   }
 
@@ -235,7 +236,7 @@ class AdminController {
 
       return successResponse(res, item, 'Item rejected successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return serviceErrorResponse(res, error);
     }
   }
 

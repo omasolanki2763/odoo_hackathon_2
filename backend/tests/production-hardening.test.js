@@ -358,3 +358,61 @@ describe('listing photos', () => {
     uploadSpy.mockRestore();
   });
 });
+
+describe('admin decisions on a listing', () => {
+  const decide = (token, item, action, body, base = '/api/admin/items') =>
+    request(app).put(`${base}/${item._id}/${action}`).set('Authorization', `Bearer ${token}`).send(body);
+
+  // Both routes do the same job, so both must hold the same line.
+  describe.each(['/api/admin/items', '/api/items'])('through %s', (base) => {
+    test('approves the version the admin looked at', async () => {
+      const owner = await createMember();
+      const admin = await createMember({ isAdmin: true });
+      const item = await createPendingItem(owner.user._id);
+
+      const res = await decide(admin.token, item, 'approve', { reviewedAt: item.updatedAt }, base);
+
+      expect(res.status).toBe(200);
+      expect((await Item.findById(item._id)).status).toBe('available');
+    });
+
+    test('refuses when the owner edited it after the admin looked', async () => {
+      const owner = await createMember();
+      const admin = await createMember({ isAdmin: true });
+      const item = await createPendingItem(owner.user._id);
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      await request(app).put(`/api/items/${item._id}`)
+        .set('Authorization', `Bearer ${owner.token}`).send({ title: 'Not what you reviewed' });
+
+      const res = await decide(admin.token, item, 'approve', { reviewedAt: item.updatedAt }, base);
+
+      expect(res.status).toBe(409);
+      expect((await Item.findById(item._id)).status).toBe('pending');
+    });
+
+    test.each([undefined, 'not a date', { $gt: '' }])('refuses an approval with reviewedAt %p', async (reviewedAt) => {
+      const owner = await createMember();
+      const admin = await createMember({ isAdmin: true });
+      const item = await createPendingItem(owner.user._id);
+
+      const res = await decide(admin.token, item, 'approve', { reviewedAt }, base);
+
+      expect(res.status).toBe(400);
+      expect((await Item.findById(item._id)).status).toBe('pending');
+    });
+
+    test.each(['reserved', 'swapped', 'redeemed'])('cannot approve or reject an item that is %s', async (status) => {
+      const owner = await createMember();
+      const admin = await createMember({ isAdmin: true });
+      const created = await createPendingItem(owner.user._id);
+      await Item.updateOne({ _id: created._id }, { status });
+      const item = await Item.findById(created._id);
+
+      const approve = await decide(admin.token, item, 'approve', { reviewedAt: item.updatedAt }, base);
+      const reject = await decide(admin.token, item, 'reject', { reason: 'late' }, base);
+
+      expect([approve.status, reject.status]).toEqual([409, 409]);
+      expect((await Item.findById(item._id)).status).toBe(status);
+    });
+  });
+});
