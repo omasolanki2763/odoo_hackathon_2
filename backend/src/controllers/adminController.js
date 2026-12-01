@@ -73,8 +73,8 @@ class AdminController {
           userId: it.userId
             ? {
                 ...it.userId,
-                rating: trust?.averageRating ?? null,
-                totalRatings: trust?.totalRatings ?? 0
+                rating: trust && trust.ratingCount > 0 ? trust.averageStars : null,
+                totalRatings: trust ? trust.ratingCount : 0
               }
             : null
         };
@@ -154,8 +154,8 @@ class AdminController {
         const trust = trustMap.get(String(u._id));
         return {
           ...u,
-          rating: trust?.averageRating ?? null,
-          totalRatings: trust?.totalRatings ?? 0
+          rating: trust && trust.ratingCount > 0 ? trust.averageStars : null,
+          totalRatings: trust ? trust.ratingCount : 0
         };
       });
 
@@ -328,11 +328,20 @@ class AdminController {
       const adminId = req.user._id;
       const { reason } = req.body;
 
-      const user = await User.findByIdAndUpdate(id, { status: 'suspended' }, { new: true });
-
-      if (!user) {
+      const targetUser = await User.findById(id).select('-password');
+      if (!targetUser) {
         return notFoundResponse(res, 'User not found');
       }
+
+      if (String(targetUser._id) === String(adminId) || targetUser.isAdmin) {
+        return errorResponse(res, 'Admin accounts cannot be suspended', 400);
+      }
+
+      const user = await User.findByIdAndUpdate(
+        id,
+        { status: 'suspended' },
+        { new: true }
+      ).select('-password');
 
       // Log admin action
       await AdminAction.create({
@@ -360,7 +369,11 @@ class AdminController {
       const adminId = req.user._id;
       const { reason } = req.body;
 
-      const user = await User.findByIdAndUpdate(id, { status: 'active' }, { new: true });
+      const user = await User.findByIdAndUpdate(
+        id,
+        { status: 'active' },
+        { new: true }
+      ).select('-password');
 
       if (!user) {
         return notFoundResponse(res, 'User not found');
@@ -392,11 +405,20 @@ class AdminController {
       const adminId = req.user._id;
       const { reason } = req.body;
 
-      const user = await User.findByIdAndUpdate(id, { status: 'banned' }, { new: true });
-
-      if (!user) {
+      const targetUser = await User.findById(id).select('-password');
+      if (!targetUser) {
         return notFoundResponse(res, 'User not found');
       }
+
+      if (String(targetUser._id) === String(adminId) || targetUser.isAdmin) {
+        return errorResponse(res, 'Admin accounts cannot be banned', 400);
+      }
+
+      const user = await User.findByIdAndUpdate(
+        id,
+        { status: 'banned' },
+        { new: true }
+      ).select('-password');
 
       // Log admin action
       await AdminAction.create({

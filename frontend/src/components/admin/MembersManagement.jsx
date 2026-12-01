@@ -128,62 +128,68 @@ const MembersManagement = ({
                 </div>
 
                 <div className="admin-actions-cell">
-                  {status === 'active' && (
+                  {user.isAdmin ? (
+                    <span className="admin-no-rating font-label">Admin</span>
+                  ) : (
                     <>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-outline"
-                        onClick={() => handleStartAction(user._id, 'suspend', username)}
-                        disabled={isRunning || isThisAction}
-                        aria-label={`Suspend member ${username}`}
-                      >
-                        Suspend
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-outline-danger"
-                        onClick={() => handleStartAction(user._id, 'ban', username)}
-                        disabled={isRunning || isThisAction}
-                        aria-label={`Ban member ${username}`}
-                      >
-                        Ban
-                      </button>
-                    </>
-                  )}
+                      {status === 'active' && (
+                        <>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-outline"
+                            onClick={() => handleStartAction(user._id, 'suspend', username)}
+                            disabled={isRunning || isThisAction}
+                            aria-label={`Suspend member ${username}`}
+                          >
+                            Suspend
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-danger-outline"
+                            onClick={() => handleStartAction(user._id, 'ban', username)}
+                            disabled={isRunning || isThisAction}
+                            aria-label={`Ban member ${username}`}
+                          >
+                            Ban
+                          </button>
+                        </>
+                      )}
 
-                  {status === 'suspended' && (
-                    <>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-primary"
-                        onClick={() => onActivateUser(user._id)}
-                        disabled={isRunning || isThisAction}
-                        aria-label={`Activate member ${username}`}
-                      >
-                        {isRunning ? 'Activating...' : 'Activate'}
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-outline-danger"
-                        onClick={() => handleStartAction(user._id, 'ban', username)}
-                        disabled={isRunning || isThisAction}
-                        aria-label={`Ban member ${username}`}
-                      >
-                        Ban
-                      </button>
-                    </>
-                  )}
+                      {status === 'suspended' && (
+                        <>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-primary"
+                            onClick={() => onActivateUser(user._id)}
+                            disabled={isRunning || isThisAction}
+                            aria-label={`Activate member ${username}`}
+                          >
+                            {isRunning ? 'Activating...' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-danger-outline"
+                            onClick={() => handleStartAction(user._id, 'ban', username)}
+                            disabled={isRunning || isThisAction}
+                            aria-label={`Ban member ${username}`}
+                          >
+                            Ban
+                          </button>
+                        </>
+                      )}
 
-                  {status === 'banned' && (
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-primary"
-                      onClick={() => onActivateUser(user._id)}
-                      disabled={isRunning || isThisAction}
-                      aria-label={`Re-activate banned member ${username}`}
-                    >
-                      {isRunning ? 'Activating...' : 'Activate'}
-                    </button>
+                      {status === 'banned' && (
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-primary"
+                          onClick={() => onActivateUser(user._id)}
+                          disabled={isRunning || isThisAction}
+                          aria-label={`Re-activate banned member ${username}`}
+                        >
+                          {isRunning ? 'Activating...' : 'Activate'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
 

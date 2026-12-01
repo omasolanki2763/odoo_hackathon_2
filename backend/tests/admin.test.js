@@ -3,6 +3,8 @@ const { connect, disconnect } = require('./setup');
 const { generateToken } = require('../src/config/jwt');
 const User = require('../src/models/User');
 const Item = require('../src/models/Item');
+const Swap = require('../src/models/Swap');
+const Rating = require('../src/models/Rating');
 const { MESSAGES } = require('../src/utils/constants');
 const app = require('../src/app');
 
@@ -107,5 +109,122 @@ describe('Admin API security and error handling', () => {
     expect(foundUser).toBeDefined();
     expect(foundUser.rating).toBeNull();
     expect(foundUser.totalRatings).toBe(0);
+  });
+
+  test('admin pending items and users return real rating from Rating documents', async () => {
+    const admin = await createUser({ isAdmin: true });
+    const mia = await createUser({ isAdmin: false, username: 'mia_rewears' });
+    const clara = await createUser({ isAdmin: false, username: 'clara_mends' });
+
+    const swapItem = await Item.create({
+      title: 'Mended Linen Shirt',
+      description: 'Hand-mended collar linen shirt',
+      category: 'tops',
+      size: 'S',
+      gender: 'women',
+      condition: 'good',
+      pointsValue: 30,
+      status: 'swapped',
+      userId: mia.user._id
+    });
+
+    await Item.create({
+      title: 'Pending Wool Vest',
+      description: 'Warm knitted vest waiting for review',
+      category: 'tops',
+      size: 'M',
+      gender: 'women',
+      condition: 'like-new',
+      pointsValue: 40,
+      status: 'pending',
+      userId: mia.user._id
+    });
+
+    const completedSwap = await Swap.create({
+      requesterId: clara.user._id,
+      itemOwnerId: mia.user._id,
+      itemId: swapItem._id,
+      type: 'swap',
+      status: 'completed',
+      completedAt: new Date()
+    });
+
+    // Both participants rate each other 5 stars so the anti-retaliation rule reveals both ratings immediately
+    await Rating.create([
+      {
+        swapId: completedSwap._id,
+        raterId: clara.user._id,
+        rateeId: mia.user._id,
+        stars: 5,
+        matchStatus: 'yes',
+        comment: 'Exactly as described'
+      },
+      {
+        swapId: completedSwap._id,
+        raterId: mia.user._id,
+        rateeId: clara.user._id,
+        stars: 5,
+        matchStatus: 'yes',
+        comment: 'Lovely exchange'
+      }
+    ]);
+
+    const pendingRes = await request(app)
+      .get('/api/admin/items/pending')
+      .set('Authorization', `Bearer ${admin.token}`);
+
+    expect(pendingRes.status).toBe(200);
+    const pendingItem = pendingRes.body.data.items.find((it) => it.title === 'Pending Wool Vest');
+    expect(pendingItem).toBeDefined();
+    expect(pendingItem.userId.rating).toBe(5);
+    expect(pendingItem.userId.totalRatings).toBe(1);
+
+    const usersRes = await request(app)
+      .get('/api/admin/users?limit=50')
+      .set('Authorization', `Bearer ${admin.token}`);
+
+    expect(usersRes.status).toBe(200);
+    const miaRow = usersRes.body.data.users.find((u) => u.username === 'mia_rewears');
+    const claraRow = usersRes.body.data.users.find((u) => u.username === 'clara_mends');
+    expect(miaRow).toBeDefined();
+    expect(miaRow.rating).toBe(5);
+    expect(miaRow.totalRatings).toBe(1);
+    expect(claraRow).toBeDefined();
+    expect(claraRow.rating).toBe(5);
+    expect(claraRow.totalRatings).toBe(1);
+  });
+
+  test('refuses with 400 when an admin tries to suspend or ban themselves or another admin', async () => {
+    const admin = await createUser({ isAdmin: true, username: 'primary_admin' });
+    const otherAdmin = await createUser({ isAdmin: true, username: 'secondary_admin' });
+
+    const selfSuspendRes = await request(app)
+      .put(`/api/admin/users/${admin.user._id}/suspend`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ reason: 'Self test' });
+    expect(selfSuspendRes.status).toBe(400);
+
+    const selfBanRes = await request(app)
+      .put(`/api/admin/users/${admin.user._id}/ban`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ reason: 'Self ban test' });
+    expect(selfBanRes.status).toBe(400);
+
+    const otherSuspendRes = await request(app)
+      .put(`/api/admin/users/${otherAdmin.user._id}/suspend`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ reason: 'Other admin suspend test' });
+    expect(otherSuspendRes.status).toBe(400);
+
+    const otherBanRes = await request(app)
+      .put(`/api/admin/users/${otherAdmin.user._id}/ban`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ reason: 'Other admin ban test' });
+    expect(otherBanRes.status).toBe(400);
+
+    const refreshedAdmin = await User.findById(admin.user._id);
+    const refreshedOtherAdmin = await User.findById(otherAdmin.user._id);
+    expect(refreshedAdmin.status).toBe('active');
+    expect(refreshedOtherAdmin.status).toBe('active');
   });
 });
