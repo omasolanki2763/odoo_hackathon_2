@@ -10,8 +10,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
+  min-width: 0;
   box-sizing: border-box;
 }
 
@@ -20,7 +19,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-family: var(--font-label);
+  font-family: var(--font-body);
   font-style: italic;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
@@ -55,8 +54,8 @@
 }
 
 .notifications-subtitle {
-  font-family: var(--font-ui);
-  font-size: var(--font-size-base);
+  font-family: var(--font-body);
+  font-size: var(--font-size-md);
   color: var(--color-muted);
   line-height: var(--line-height-normal);
   margin: 0;
@@ -256,8 +255,8 @@ button:focus-visible,
 }
 
 .notification-message {
-  font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-md);
   color: var(--color-ink);
   line-height: var(--line-height-normal);
   margin: 0;
@@ -266,7 +265,7 @@ button:focus-visible,
 
 .notification-action-link {
   font-family: var(--font-ui);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--color-clay);
   font-weight: 500;
   margin-top: 2px;
@@ -351,8 +350,8 @@ button:focus-visible,
 }
 
 .notifications-empty-desc {
-  font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-base);
   color: var(--color-muted);
   max-width: 360px;
   margin: 0;
@@ -369,10 +368,20 @@ button:focus-visible,
   line-height: var(--line-height-normal);
 }
 
+/* Responsive: Full-bleed paper background across mobile viewport */
+@media (max-width: 768px) {
+  .notifications-page {
+    margin-left: calc(-1 * var(--space-4));
+    margin-right: calc(-1 * var(--space-4));
+    width: auto;
+    padding: var(--space-5) 0 var(--space-12);
+  }
+}
+
 /* Responsive: 390px Mobile Viewport */
 @media (max-width: 640px) {
   .notifications-page {
-    padding: var(--space-4) var(--space-2) var(--space-12);
+    padding: var(--space-4) 0 var(--space-12);
   }
 
   .notifications-title {
@@ -411,7 +420,7 @@ button:focus-visible,
   }
 
   .notification-message {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-base);
   }
 
   .notification-meta {
