@@ -416,3 +416,35 @@ describe('admin decisions on a listing', () => {
     });
   });
 });
+
+describe('photos sent with the listing form itself', () => {
+  test('are stored in the member\'s own folder', async () => {
+    const member = await createMember();
+    const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockResolvedValue([
+      { url: 'https://res.cloudinary.com/x/image/upload/v1/a.jpg', publicId: 'a' }
+    ]);
+
+    const res = await request(app).post('/api/items').set('Authorization', `Bearer ${member.token}`)
+      .field('title', validItem.title).field('description', validItem.description)
+      .field('category', validItem.category).field('condition', validItem.condition)
+      .field('size', validItem.size).field('gender', validItem.gender)
+      .attach('images', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+
+    expect(res.status).toBe(201);
+    expect(uploadSpy).toHaveBeenCalledWith(expect.anything(), `rewear/items/${member.user._id}`);
+    uploadSpy.mockRestore();
+  });
+
+  test('an edit does not upload photos it would then throw away', async () => {
+    const owner = await createMember();
+    const item = await createPendingItem(owner.user._id);
+    const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockResolvedValue([]);
+
+    await request(app).put(`/api/items/${item._id}`).set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Renamed coat', images: [{ url: 'https://evil.example/x.png' }] });
+
+    expect(uploadSpy).not.toHaveBeenCalled();
+    expect((await Item.findById(item._id)).images).toHaveLength(0);
+    uploadSpy.mockRestore();
+  });
+});

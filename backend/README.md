@@ -167,7 +167,9 @@ npm start
 # Testing
 npm test
 
-# Database seeding
+# Database seeding: erases the database first, so it only runs when
+# MONGODB_URI names the rewear_demo database. SEED_ADMIN_PASSWORD
+# (12+ characters) becomes the sample admin's password.
 npm run seed
 ```
 

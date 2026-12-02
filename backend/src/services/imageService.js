@@ -167,13 +167,13 @@ class ImageService {
   }
 
   // Process item images
-  async processItemImages(files, isPrimary = false) {
+  async processItemImages(files, isPrimary = false, folder = 'rewear/items') {
     try {
       if (!files || files.length === 0) {
         throw new Error('At least one image is required');
       }
 
-      const uploadedImages = await this.uploadMultipleImages(files, 'rewear/items');
+      const uploadedImages = await this.uploadMultipleImages(files, folder);
 
       // Set first image as primary if not specified
       if (uploadedImages.length > 0 && !isPrimary) {
