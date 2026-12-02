@@ -122,3 +122,12 @@
   .not-found-search { flex-direction: column; gap: var(--space-3); }
   .not-found-button { width: 100%; }
 }
+
+/* The shell adds a 16px side padding on phones; cancel it so the page's
+   own 16px gutter is the only one, as on the other pages. */
+@media (max-width: 768px) {
+  .not-found-page {
+    margin-left: calc(-1 * var(--space-4));
+    margin-right: calc(-1 * var(--space-4));
+  }
+}
