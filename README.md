@@ -105,6 +105,8 @@ Sample accounts created in `rewear_demo`:
 - Members (password printed by the script, `DemoSwap2026!`): `clara_mends@example.com`, `mia_rewears@example.com`, `noor_vintage@example.com`
 - Admin: `admin@example.com` (password from `SEED_ADMIN_PASSWORD`)
 
+The sample members are shared demo accounts: their password, username and account cannot be changed or deleted, so one visitor cannot lock out the next.
+
 ### 4. Start backend and frontend development servers
 
 Start the backend API on `http://localhost:3001`:
