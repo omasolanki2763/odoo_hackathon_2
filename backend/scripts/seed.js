@@ -61,13 +61,13 @@ const LISTINGS = [
   },
   {
     owner: 'mia_rewears',
-    photo: 'trench-coat',
-    title: 'Beige Wool-Blend Rack Coat',
+    photo: 'taupe-trench-coat',
+    title: 'Belted Taupe Wool-Blend Trench Coat',
     category: 'outerwear',
-    condition: 'good',
+    condition: 'like-new',
     size: 'S',
     gender: 'women',
-    description: 'Single-breasted neutral coat from studio rack, clean lining and horn buttons.',
+    description: 'Double-lapel taupe trench coat with matching fabric waist tie and storm flaps.',
     approved: true
   },
   {
@@ -105,13 +105,101 @@ const LISTINGS = [
   },
   {
     owner: 'clara_mends',
-    photo: 'trench-coat',
-    title: 'Tailored Trench & Studio Overcoat',
+    photo: 'cream-knit-cardigan',
+    title: 'Cream Belted Cable-Knit Cardigan',
+    category: 'tops',
+    condition: 'like-new',
+    size: 'M',
+    gender: 'women',
+    description: 'Chunky cream cotton-blend cardigan with ribbed cuffs and tie belt.',
+    approved: true
+  },
+  {
+    owner: 'mia_rewears',
+    photo: 'indigo-utility-shirt',
+    title: 'Indigo Collar-Detail Utility Shirt',
+    category: 'tops',
+    condition: 'good',
+    size: 'L',
+    gender: 'men',
+    description: 'Dark indigo button overshirt with twin chest pockets and rolled-cuff sleeves.',
+    approved: true
+  },
+  {
+    owner: 'clara_mends',
+    photo: 'umber-linen-trousers',
+    title: 'Umber Wide-Leg Linen Trousers',
+    category: 'bottoms',
+    condition: 'like-new',
+    size: 'M',
+    gender: 'women',
+    description: 'High-waisted relaxed earth-brown linen trousers with deep side pleats.',
+    approved: true
+  },
+  {
+    owner: 'noor_vintage',
+    photo: 'cream-corduroy-pants',
+    title: 'Ecru Wide-Wale Corduroy Trousers',
+    category: 'bottoms',
+    condition: 'good',
+    size: '30',
+    gender: 'unisex',
+    description: 'Soft ivory corduroy trousers with relaxed straight leg.',
+    approved: true
+  },
+  {
+    owner: 'mia_rewears',
+    photo: 'flax-linen-dress',
+    title: 'Oat Linen Gathered Midi Dress',
+    category: 'dresses',
+    condition: 'like-new',
+    size: 'S',
+    gender: 'women',
+    description: 'Undyed flax linen midi dress with gathered waist and flared sleeves.',
+    approved: true
+  },
+  {
+    owner: 'clara_mends',
+    photo: 'black-moto-jacket',
+    title: 'Black Leather Moto Jacket',
+    category: 'outerwear',
+    condition: 'good',
+    size: 'L',
+    gender: 'unisex',
+    description: 'Asymmetric-zip pebble leather biker jacket with silver hardware.',
+    approved: true
+  },
+  {
+    owner: 'noor_vintage',
+    photo: 'slate-lug-boots',
+    title: 'Slate Nubuck Lace-Up Lug Boots',
+    category: 'shoes',
+    condition: 'like-new',
+    size: 'EU 41',
+    gender: 'unisex',
+    description: 'Sturdy slate suede ankle boots with metal eyelets and thick beige lug soles.',
+    approved: true
+  },
+  {
+    owner: 'mia_rewears',
+    photo: 'emerald-knit-scarf',
+    title: 'Forest Chunky-Knit Wool Scarf',
+    category: 'accessories',
+    condition: 'new',
+    size: 'One Size',
+    gender: 'unisex',
+    description: 'Warm deep-green wool rib scarf with clean selvedge edges.',
+    approved: true
+  },
+  {
+    owner: 'clara_mends',
+    photo: 'khaki-trench-coat',
+    title: 'Khaki Double-Breasted Trench Coat',
     category: 'outerwear',
     condition: 'fair',
     size: 'XL',
     gender: 'unisex',
-    description: 'Long studio overcoat in sand tone. Light wear at cuffs, priced for it.',
+    description: 'Classic stone-khaki double-breasted raincoat. Light wear at cuffs.',
     approved: false
   },
   {
