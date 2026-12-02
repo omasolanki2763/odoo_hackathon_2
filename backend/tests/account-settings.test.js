@@ -384,3 +384,34 @@ describe('loose ends after deletion', () => {
     expect((await Item.findById(item._id)).status).toBe('available');
   });
 });
+
+describe('a cleanup step that fails', () => {
+  test('still finishes the deletion and scrubs personal data', async () => {
+    const swapService = require('../src/services/swapService');
+    const owner = await createMember();
+    const requester = await createMember();
+    await User.updateOne({ _id: requester.user._id }, { points: 100 });
+    const item = await createItem(owner.user._id, { pointsValue: 45 });
+    const realDeleteMany = Item.deleteMany.bind(Item);
+    const deleteSpy = jest.spyOn(Item, 'deleteMany').mockImplementationOnce(async (...args) => {
+      await Item.updateOne({ _id: item._id }, { status: 'reserved' });
+      await Swap.create({
+        requesterId: requester.user._id, itemOwnerId: owner.user._id, itemId: item._id,
+        type: 'redeem', pointsOffered: 45, status: 'pending', expiresAt: new Date(Date.now() + TWO_DAYS_MS)
+      });
+      return realDeleteMany(...args);
+    });
+    // The requester cancels at the same moment, so declining fails once.
+    const rejectSpy = jest.spyOn(swapService, 'rejectSwap').mockRejectedValueOnce(new Error('Swap is not in pending status'));
+
+    const res = await deleteAccount(owner.token, { password: PASSWORD });
+    deleteSpy.mockRestore();
+    rejectSpy.mockRestore();
+
+    expect(res.status).toBe(200);
+    const stored = await User.findById(owner.user._id);
+    expect(stored.status).toBe('deleted');
+    expect(stored.email).not.toBe(owner.user.email);
+    expect(stored.firstName).toBe('Former');
+  });
+});
