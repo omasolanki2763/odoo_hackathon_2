@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { memberHandle } from '../../utils/memberHandle';
 
 const formatDate = (dateStr) => {
   if (!dateStr) return '';
@@ -99,6 +100,7 @@ const MismatchReportsQueue = ({
                 const item = report.itemId || {};
                 const swap = report.swapId || {};
                 const reporter = report.reporterId || {};
+                const reporterHandle = memberHandle(reporter.username);
                 const swapId = swap._id || report.swapId;
                 const isOpen = report.status === 'open';
 
@@ -118,7 +120,16 @@ const MismatchReportsQueue = ({
 
                       <td data-label="Parties">
                         <div className="admin-listed-by">
-                          <span className="admin-member-name">Reported by: @{reporter.username || 'member'}</span>
+                          <span className="admin-member-name">
+                            Reported by:{' '}
+                            {reporterHandle.href ? (
+                              <Link to={reporterHandle.href} className="admin-member-name">
+                                {reporterHandle.label}
+                              </Link>
+                            ) : (
+                              reporterHandle.label
+                            )}
+                          </span>
                         </div>
                       </td>
 

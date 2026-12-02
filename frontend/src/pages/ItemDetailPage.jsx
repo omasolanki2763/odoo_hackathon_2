@@ -3,6 +3,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import api from '../api';
 import RedeemModal from '../components/RedeemModal';
 import { getToken, getStoredUser, clearAuthSession } from '../utils/authStorage';
+import { memberHandle } from '../utils/memberHandle';
 import { refreshSessionUser } from '../utils/refreshSessionUser';
 import '../styles/ItemDetailPage.css';
 
@@ -71,7 +72,7 @@ const formatYearLabel = (dateStr) => {
 };
 
 const getOwnerInitials = (owner) => {
-  if (!owner) return 'RW';
+  if (!owner || !memberHandle(owner.username).href) return 'RW';
   if (owner.firstName && owner.lastName) {
     return `${owner.firstName.charAt(0)}${owner.lastName.charAt(0)}`.toUpperCase();
   }
@@ -167,6 +168,7 @@ const ItemDetailPage = () => {
   }, [loadItemDetails]);
 
   const owner = item?.userId && typeof item.userId === 'object' ? item.userId : null;
+  const ownerHandle = memberHandle(owner?.username);
   const ownerId = owner?._id || (typeof item?.userId === 'string' ? item.userId : null);
   const isOwner = Boolean(currentUserId && ownerId && String(currentUserId) === String(ownerId));
   const isAvailable = item?.status === 'available' || item?.status === 'approved';
@@ -504,7 +506,7 @@ const ItemDetailPage = () => {
                 </button>
                 <p className="detail-action-footnote">
                   {isAvailable
-                    ? `Nothing moves until @${owner?.username || 'the owner'} accepts.`
+                    ? `Nothing moves until ${ownerHandle.label} accepts.`
                     : `Currently ${statusInfo.label.toLowerCase()} and unavailable for new requests.`}
                 </p>
               </div>
@@ -530,7 +532,7 @@ const ItemDetailPage = () => {
                 </span>
               </div>
               <p className="detail-protection-note">
-                Points transfer to @{owner?.username || 'the owner'} only when your request is accepted.
+                Points transfer to {ownerHandle.label} only when your request is accepted.
               </p>
             </section>
 
@@ -573,9 +575,13 @@ const ItemDetailPage = () => {
                     </div>
                     <div>
                       <p className="detail-owner-name">
-                        <Link to={`/members/${owner.username}`} className="detail-owner-handle-link">
-                          @{owner.username}
-                        </Link>
+                        {ownerHandle.href ? (
+                          <Link to={ownerHandle.href} className="detail-owner-handle-link">
+                            {ownerHandle.label}
+                          </Link>
+                        ) : (
+                          <span className="detail-owner-handle-link">{ownerHandle.label}</span>
+                        )}
                       </p>
                       <p className="detail-owner-sub">
                         {[
@@ -602,9 +608,11 @@ const ItemDetailPage = () => {
                     </div>
                   </div>
 
-                  <Link to={`/members/${owner.username}`} className="detail-owner-link">
-                    View rack &rsaquo;
-                  </Link>
+                  {ownerHandle.href && (
+                    <Link to={ownerHandle.href} className="detail-owner-link">
+                      View rack &rsaquo;
+                    </Link>
+                  )}
                 </div>
               </section>
             )}

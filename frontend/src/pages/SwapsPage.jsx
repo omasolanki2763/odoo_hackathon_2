@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
 import { getStoredUser } from '../utils/authStorage';
+import { memberHandle } from '../utils/memberHandle';
 import '../styles/SwapsPage.css';
 
 const STATUS_META = {
@@ -174,7 +175,7 @@ const SwapsPage = () => {
                   activeTab === 'received' ||
                   (currentUserId && String(owner?._id || owner) === String(currentUserId));
                 const partner = viewerIsOwner ? requester : owner;
-                const partnerHandle = partner?.username ? `@${partner.username}` : 'member';
+                const partnerHandle = memberHandle(partner?.username);
                 const wantedTitle = entry.itemId?.title || 'Listed garment';
                 const offeredTitle = entry.requestedItemId?.title || null;
                 const wantedPhoto = extractImage(entry.itemId);
@@ -211,14 +212,14 @@ const SwapsPage = () => {
                         <p className="swaps-row-meta">
                           {entry.type === 'redeem' ? (
                             <>
-                              Redeem with points ({pointsAmount} PTS) &bull; With {partnerHandle}
+                              Redeem with points ({pointsAmount} PTS) &bull; With {partnerHandle.label}
                             </>
                           ) : (
                             <>
                               {viewerIsOwner ? `Offered in return: ` : `Your offer: `}
                               <strong>{offeredTitle || 'Your garment'}</strong>
                               {pointsAmount > 0 ? ` + ${pointsAmount} PTS` : ''} &bull; With{' '}
-                              {partnerHandle}
+                              {partnerHandle.label}
                             </>
                           )}
                         </p>

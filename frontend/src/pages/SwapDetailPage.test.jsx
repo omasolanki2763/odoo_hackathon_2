@@ -378,4 +378,32 @@ describe('SwapDetailPage role and state actions', () => {
     expect(await screen.findByText(/This swap is complete/i)).toBeInTheDocument();
     expect(screen.queryByText(/Rate this swap/i)).not.toBeInTheDocument();
   });
+
+  it('displays Former member with no /members/del_ link when swap partner deleted their account', async () => {
+    localStorage.setItem('userData', JSON.stringify({ _id: 'user-req', username: 'clara_mends', points: 235 }));
+    const deletedPartnerSwap = {
+      ...BASE_SWAP,
+      status: 'pending',
+      itemOwnerId: {
+        _id: 'user-owner',
+        username: 'del_507f1f77bcf86cd799439011',
+        createdAt: '2025-02-01T00:00:00.000Z',
+      },
+    };
+
+    api.get.mockImplementation((url) => {
+      if (url === '/swaps/swap-101') {
+        return Promise.resolve({ data: { success: true, data: deletedPartnerSwap } });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderSwapDetail();
+
+    expect(await screen.findByRole('heading', { name: 'Swap with Former member' })).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for Former member to respond\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/del_507f1f77bcf86cd799439011/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /view rack/i })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href*="/members/del_"]')).toBeNull();
+  });
 });

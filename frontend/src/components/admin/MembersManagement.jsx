@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { memberHandle } from '../../utils/memberHandle';
 
 const MembersManagement = ({
   users = [],
@@ -11,12 +12,12 @@ const MembersManagement = ({
   actionLoadingId = null,
   onRetry
 }) => {
-  const [activeAction, setActiveAction] = useState(null); // { userId, type: 'suspend' | 'ban', username }
+  const [activeAction, setActiveAction] = useState(null); // { userId, type: 'suspend' | 'ban', label }
   const [actionReason, setActionReason] = useState('');
   const [actionError, setActionError] = useState('');
 
-  const handleStartAction = (userId, type, username) => {
-    setActiveAction({ userId, type, username });
+  const handleStartAction = (userId, type, label) => {
+    setActiveAction({ userId, type, label });
     setActionReason('');
     setActionError('');
   };
@@ -95,8 +96,10 @@ const MembersManagement = ({
           {users.map((user) => {
             const isRunning = actionLoadingId === user._id;
             const isThisAction = activeAction?.userId === user._id;
-            const username = user.username || 'member';
-            const initial = username.charAt(0).toUpperCase();
+            const handle = memberHandle(user.username);
+            const rawUsername = user.username || 'member';
+            const actionName = handle.href ? rawUsername : handle.label;
+            const initial = handle.href ? rawUsername.charAt(0).toUpperCase() : 'F';
             const hasRating = typeof user.rating === 'number' && user.rating > 0;
             const rating = hasRating ? user.rating : null;
             const status = user.status || 'active';
@@ -108,9 +111,13 @@ const MembersManagement = ({
                     {initial}
                   </div>
                   <div className="admin-listed-by">
-                    <Link to={`/members/${username}`} className="admin-member-name">
-                      {username}
-                    </Link>
+                    {handle.href ? (
+                      <Link to={handle.href} className="admin-member-name">
+                        {handle.label}
+                      </Link>
+                    ) : (
+                      <span className="admin-member-name">{handle.label}</span>
+                    )}
                     {hasRating ? (
                       <div className="admin-rating-stars" aria-label={`Rating ${rating.toFixed(1)} out of 5`}>
                         <span>{'★'.repeat(Math.round(rating))}</span>
@@ -137,18 +144,18 @@ const MembersManagement = ({
                           <button
                             type="button"
                             className="admin-btn admin-btn-outline"
-                            onClick={() => handleStartAction(user._id, 'suspend', username)}
+                            onClick={() => handleStartAction(user._id, 'suspend', handle.label)}
                             disabled={isRunning || isThisAction}
-                            aria-label={`Suspend member ${username}`}
+                            aria-label={`Suspend member ${actionName}`}
                           >
                             Suspend
                           </button>
                           <button
                             type="button"
                             className="admin-btn admin-btn-danger-outline"
-                            onClick={() => handleStartAction(user._id, 'ban', username)}
+                            onClick={() => handleStartAction(user._id, 'ban', handle.label)}
                             disabled={isRunning || isThisAction}
-                            aria-label={`Ban member ${username}`}
+                            aria-label={`Ban member ${actionName}`}
                           >
                             Ban
                           </button>
@@ -162,16 +169,16 @@ const MembersManagement = ({
                             className="admin-btn admin-btn-primary"
                             onClick={() => onActivateUser(user._id)}
                             disabled={isRunning || isThisAction}
-                            aria-label={`Activate member ${username}`}
+                            aria-label={`Activate member ${actionName}`}
                           >
                             {isRunning ? 'Activating...' : 'Activate'}
                           </button>
                           <button
                             type="button"
                             className="admin-btn admin-btn-danger-outline"
-                            onClick={() => handleStartAction(user._id, 'ban', username)}
+                            onClick={() => handleStartAction(user._id, 'ban', handle.label)}
                             disabled={isRunning || isThisAction}
-                            aria-label={`Ban member ${username}`}
+                            aria-label={`Ban member ${actionName}`}
                           >
                             Ban
                           </button>
@@ -184,7 +191,7 @@ const MembersManagement = ({
                           className="admin-btn admin-btn-primary"
                           onClick={() => onActivateUser(user._id)}
                           disabled={isRunning || isThisAction}
-                          aria-label={`Re-activate banned member ${username}`}
+                          aria-label={`Re-activate banned member ${actionName}`}
                         >
                           {isRunning ? 'Activating...' : 'Activate'}
                         </button>
@@ -195,7 +202,7 @@ const MembersManagement = ({
 
                 {/* In-Page Inline Destructive Action Confirmation */}
                 {isThisAction && (
-                  <div className="admin-member-action-prompt" role="region" aria-label={`Confirm ${activeAction.type} for ${username}`}>
+                  <div className="admin-member-action-prompt" role="region" aria-label={`Confirm ${activeAction.type} for ${actionName}`}>
                     <div className="admin-confirm-box" style={{ marginTop: 'var(--space-2)' }}>
                       <div className="admin-confirm-header">
                         <span className="font-label" style={{ fontWeight: 600, color: 'var(--color-clay)' }}>
@@ -203,8 +210,8 @@ const MembersManagement = ({
                         </span>
                         <p className="admin-confirm-prompt">
                           {activeAction.type === 'ban'
-                            ? `Are you sure you want to permanently ban @${username}? A reason is required.`
-                            : `Suspend account for @${username}? The user will not be able to propose or accept swaps.`}
+                            ? `Are you sure you want to permanently ban ${activeAction.label}? A reason is required.`
+                            : `Suspend account for ${activeAction.label}? The user will not be able to propose or accept swaps.`}
                         </p>
                       </div>
 

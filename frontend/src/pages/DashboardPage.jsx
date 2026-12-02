@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
 import { getToken } from '../utils/authStorage';
+import { memberHandle } from '../utils/memberHandle';
 import { refreshSessionUser } from '../utils/refreshSessionUser';
 import '../styles/DashboardPage.css';
 
@@ -598,13 +599,13 @@ const DashboardPage = () => {
                 ) : (
                   <ul className="dash-swap-list">
                     {swapsNeedingAction.map((swap) => {
-                      const requesterHandle = swap.requesterId?.username || 'member';
+                      const requesterHandle = memberHandle(swap.requesterId?.username);
                       const isBusy = busySwapId === swap._id;
                       return (
                         <li key={swap._id} className="dash-swap-item">
                           <div className="dash-swap-item-top">
                             <div>
-                              <p className="dash-swap-title">@{requesterHandle}</p>
+                              <p className="dash-swap-title">{requesterHandle.label}</p>
                               <p className="dash-swap-detail">{describeSwapTerms(swap, true)}</p>
                             </div>
                             <span className="dash-pill dash-pill-amber">Pending</span>
@@ -642,15 +643,15 @@ const DashboardPage = () => {
                     {acceptedSwaps.map((swap) => {
                       const viewerIsOwner =
                         callerId && String(swap.itemOwnerId?._id || swap.itemOwnerId) === callerId;
-                      const partnerHandle = viewerIsOwner
-                        ? swap.requesterId?.username || 'member'
-                        : swap.itemOwnerId?.username || 'member';
+                      const partnerHandle = memberHandle(
+                        viewerIsOwner ? swap.requesterId?.username : swap.itemOwnerId?.username
+                      );
                       return (
                         <li key={swap._id} className="dash-swap-item">
                           <div className="dash-swap-item-top">
                             <div>
                               <p className="dash-swap-title">
-                                {swap.itemId?.title || 'Accepted swap'} &bull; @{partnerHandle}
+                                {swap.itemId?.title || 'Accepted swap'} &bull; {partnerHandle.label}
                               </p>
                               <p className="dash-swap-detail">
                                 Accepted — coordinate handover and mark completed once received.
@@ -690,14 +691,14 @@ const DashboardPage = () => {
                   ) : (
                     <ul className="dash-swap-list">
                       {openRequests.map((swap) => {
-                        const ownerHandle = swap.itemOwnerId?.username || 'member';
+                        const ownerHandle = memberHandle(swap.itemOwnerId?.username);
                         const wantedTitle = swap.itemId?.title || 'garment';
                         return (
                           <li key={swap._id} className="dash-swap-item">
                             <div className="dash-swap-item-top">
                               <div>
                                 <p className="dash-swap-title">
-                                  You requested {wantedTitle} from @{ownerHandle}
+                                  You requested {wantedTitle} from {ownerHandle.label}
                                 </p>
                                 <p className="dash-swap-detail">{describeSwapTerms(swap, false)}</p>
                               </div>
@@ -738,9 +739,9 @@ const DashboardPage = () => {
                         const viewerIsOwner =
                           callerId &&
                           String(swap.itemOwnerId?._id || swap.itemOwnerId) === callerId;
-                        const partnerHandle = viewerIsOwner
-                          ? swap.requesterId?.username || 'member'
-                          : swap.itemOwnerId?.username || 'member';
+                        const partnerHandle = memberHandle(
+                          viewerIsOwner ? swap.requesterId?.username : swap.itemOwnerId?.username
+                        );
                         const wantedTitle = swap.itemId?.title || 'Garment swap';
                         const isRated = Boolean(swap.hasRated);
 
@@ -749,7 +750,7 @@ const DashboardPage = () => {
                             <div className="dash-swap-item-top">
                               <div>
                                 <p className="dash-swap-title">
-                                  {wantedTitle} with @{partnerHandle}
+                                  {wantedTitle} with {partnerHandle.label}
                                 </p>
                                 <p className="dash-swap-detail">
                                   Completed {formatShortDate(swap.completedAt || swap.updatedAt)}

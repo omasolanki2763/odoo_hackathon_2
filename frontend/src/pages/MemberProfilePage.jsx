@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api from '../api';
 import BrowseGarmentCard from '../components/BrowseGarmentCard';
+import { memberHandle } from '../utils/memberHandle';
 import '../styles/ItemsPage.css';
 import '../styles/MemberProfilePage.css';
 
@@ -283,17 +284,24 @@ const MemberProfilePage = () => {
                     <span className={`member-badge ${badge.className}`}>{badge.label}</span>
                     {rev.comment && <p className="member-review-quote">&ldquo;{rev.comment}&rdquo;</p>}
                     <p className="member-review-author">
-                      {rev.rater?.username ? (
-                        <>
-                          &ndash;{' '}
-                          <Link
-                            to={`/members/${rev.rater.username}`}
-                            className="member-inline-link"
-                          >
-                            @{rev.rater.username}
-                          </Link>
-                        </>
-                      ) : (
+                      {rev.rater?.username ? (() => {
+                        const raterHandle = memberHandle(rev.rater.username);
+                        return (
+                          <>
+                            &ndash;{' '}
+                            {raterHandle.href ? (
+                              <Link
+                                to={raterHandle.href}
+                                className="member-inline-link"
+                              >
+                                {raterHandle.label}
+                              </Link>
+                            ) : (
+                              <span>{raterHandle.label}</span>
+                            )}
+                          </>
+                        );
+                      })() : (
                         '– Verified swap partner'
                       )}
                     </p>
