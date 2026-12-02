@@ -75,6 +75,7 @@ Backend service for ReWear, built with Node.js 24, Express 4, and MongoDB (Mongo
 - `GET /api/auth/profile` - Get current user profile
 - `PUT /api/auth/profile` - Update allowlisted profile fields
 - `PUT /api/auth/change-password` - Change password
+- `DELETE /api/auth/account` - Delete your own account (needs `password`; refused while a swap is open, and for shared demo accounts)
 - `GET /api/auth/dashboard` - Get current user's dashboard data
 - `GET /api/auth/verify` - Verify bearer token
 

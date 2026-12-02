@@ -30,6 +30,8 @@ describe('Demo database seed script', () => {
     ]);
 
     const members = users.filter((u) => !u.isAdmin);
+    // The admin's password is private, so it is not a shared demo account.
+    expect(users.filter((u) => u.isAdmin).map((u) => u.isDemo)).toEqual([false]);
     const admins = users.filter((u) => u.isAdmin);
     expect(members).toHaveLength(3);
     expect(admins).toHaveLength(1);
@@ -77,6 +79,8 @@ describe('Demo database seed script', () => {
     for (const member of members) {
       const { earned, spent, heldNow } = await computePointsTotals(member._id);
       expect(member.points).toBe(earned - spent - heldNow);
+      // Their password is public, so they must be locked against takeover.
+      expect(member.isDemo).toBe(true);
     }
 
     // Running again clears old rows (including notifications, mismatch reports, admin actions) cleanly

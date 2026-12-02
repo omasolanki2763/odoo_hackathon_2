@@ -16,7 +16,12 @@ const {
   SWAP_STATUSES,
   ITEM_STATUSES
 } = require('../utils/constants');
-const { pickEditableProfileFields, toProfileUpdateError } = require('../utils/editableProfile');
+const {
+  pickEditableProfileFields,
+  toProfileUpdateError,
+  applyProfileUpdate,
+  demoAccountError
+} = require('../utils/editableProfile');
 const { computePointsTotals } = require('../utils/pointsTotals');
 
 // A swap in one of these states still needs both members, so it blocks deletion.
@@ -183,18 +188,7 @@ class AuthService {
       // Only the member-editable fields are applied; anything else in the body
       // (isAdmin, points, status, email, password...) is dropped here.
       const allowedUpdate = pickEditableProfileFields(updateData);
-
-      const user = await User.findByIdAndUpdate(
-        userId,
-        { $set: allowedUpdate },
-        { new: true, runValidators: true }
-      );
-      if (!user) {
-        const notFound = new Error('User not found');
-        notFound.statusCode = 404;
-        throw notFound;
-      }
-
+      const user = await applyProfileUpdate(User, userId, allowedUpdate);
       return user.toJSON();
     } catch (error) {
       throw toProfileUpdateError(error);
@@ -207,6 +201,9 @@ class AuthService {
       const user = await User.findById(userId).select('+password');
       if (!user) {
         throw new Error('User not found');
+      }
+      if (user.isDemo) {
+        throw demoAccountError();
       }
 
       // Verify current password
@@ -242,6 +239,9 @@ class AuthService {
     const user = await User.findById(userId).select('+password');
     if (!user || user.status === DELETED_STATUS) {
       throw clientError('User not found', STATUS_CODES.NOT_FOUND);
+    }
+    if (user.isDemo) {
+      throw demoAccountError();
     }
 
     const isPasswordValid = await user.comparePassword(password);
