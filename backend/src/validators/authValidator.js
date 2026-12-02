@@ -6,7 +6,10 @@ const registerValidator = [
     .isLength({ min: 3, max: 30 })
     .withMessage('Username must be between 3 and 30 characters')
     .matches(/^[a-zA-Z0-9_]+$/)
-    .withMessage('Username can only contain letters, numbers, and underscores'),
+    .withMessage('Username can only contain letters, numbers, and underscores')
+    .not()
+    .matches(/^del_/i)
+    .withMessage('Usernames starting with "del_" are reserved'),
   
   body('email')
     .isEmail()
@@ -59,7 +62,10 @@ const updateProfileValidator = [
     .isLength({ min: 3, max: 30 })
     .withMessage('Username must be between 3 and 30 characters')
     .matches(/^[a-zA-Z0-9_]+$/)
-    .withMessage('Username can only contain letters, numbers, and underscores'),
+    .withMessage('Username can only contain letters, numbers, and underscores')
+    .not()
+    .matches(/^del_/i)
+    .withMessage('Usernames starting with "del_" are reserved'),
   
   body('profile.bio')
     .optional()
