@@ -47,6 +47,22 @@ export const setAuthSession = (token, user, remember = true) => {
 };
 
 /**
+ * Replaces the stored user after a profile change, keeping the same storage
+ * (remembered or this tab only) and the same token, and notifies listeners.
+ * @param {object} user the updated user returned by the server
+ */
+export const updateStoredUser = (user) => {
+  if (!user || typeof user !== 'object') return;
+  try {
+    const target = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
+    target.setItem(USER_KEY, JSON.stringify(user));
+  } catch {
+    // Ignore storage errors in restricted browsing contexts
+  }
+  window.dispatchEvent(new Event('auth-change'));
+};
+
+/**
  * Removes stored auth state from both localStorage and sessionStorage and notifies listeners.
  */
 export const clearAuthSession = () => {
