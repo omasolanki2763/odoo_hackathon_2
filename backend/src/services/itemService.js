@@ -3,8 +3,62 @@ const User = require('../models/User');
 const swapService = require('./swapService');
 const ratingService = require('./ratingService');
 const { calculateItemPoints, generatePagination, escapeRegex } = require('../utils/helpers');
-const { PAGINATION } = require('../utils/constants');
+const { PAGINATION, STATUS_CODES } = require('../utils/constants');
 const Notification = require('../models/Notification');
+
+// Fields the owner may write through the API. Everything else on the Item schema
+// (status, userId, pointsValue, adminNotes, swapHistory, ...) is server-owned, so a
+// client payload must never assign it directly.
+const OWNER_EDITABLE_ITEM_FIELDS = [
+  'title',
+  'description',
+  'category',
+  'subcategory',
+  'brand',
+  'colour',
+  'material',
+  'size',
+  'fit',
+  'condition',
+  'gender',
+  'ageGroup',
+  'season',
+  'style',
+  'tags',
+  'measurements',
+  'location'
+];
+
+// Create supports image uploads (POST has the upload middleware), so uploaded
+// images are the one extra field the create path may write.
+const CREATE_ITEM_FIELDS = [...OWNER_EDITABLE_ITEM_FIELDS, 'images'];
+
+/**
+ * Return a copy of `payload` containing only the allowlisted fields.
+ * Unknown and server-owned keys are dropped silently; validation has already
+ * checked the types of the keys that survive.
+ */
+const pickAllowedFields = (payload, allowedFields) => {
+  const picked = {};
+  if (!payload || typeof payload !== 'object') return picked;
+  for (const field of allowedFields) {
+    if (Object.prototype.hasOwnProperty.call(payload, field)) {
+      picked[field] = payload[field];
+    }
+  }
+  return picked;
+};
+
+/** Build an error that carries the HTTP status the controller should answer with. */
+const httpError = (statusCode, message) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+// Condition and category both feed the points formula, so a change to either
+// must refresh the server-computed value.
+const POINTS_DRIVING_FIELDS = ['condition', 'category'];
 
 const attachOwnerTrustSummaries = async (records) => {
   const isSingle = !Array.isArray(records);
@@ -82,14 +136,11 @@ class ItemService {
   // Create new item
   async createItem(userId, itemData) {
     try {
-      // Calculate points value if not provided
-      if (!itemData.pointsValue) {
-        itemData.pointsValue = calculateItemPoints(itemData.condition, itemData.category);
-      }
-
-      // Create item
+      // The server owns pointsValue: compute it from the validated condition and
+      // category and ignore any client value, so a listing cannot inflate its worth.
       const item = new Item({
-        ...itemData,
+        ...pickAllowedFields(itemData, CREATE_ITEM_FIELDS),
+        pointsValue: calculateItemPoints(itemData.condition, itemData.category),
         userId
       });
 
@@ -188,7 +239,7 @@ class ItemService {
         .populate('userId', 'firstName lastName username profile createdAt');
 
       if (!item) {
-        throw new Error('Item not found');
+        throw httpError(STATUS_CODES.NOT_FOUND, 'Item not found');
       }
 
       return await attachOwnerTrustSummaries(item);
@@ -202,16 +253,24 @@ class ItemService {
     try {
       const item = await Item.findById(itemId);
       if (!item) {
-        throw new Error('Item not found');
+        throw httpError(STATUS_CODES.NOT_FOUND, 'Item not found');
       }
 
       // Check ownership
       if (item.userId.toString() !== String(userId)) {
-        throw new Error('Not authorized to update this item');
+        throw httpError(STATUS_CODES.FORBIDDEN, 'Not authorized to update this item');
       }
 
-      // Update item
-      Object.assign(item, updateData);
+      // Only owner-editable fields are copied; status, userId, pointsValue,
+      // adminNotes, swapHistory and the rest stay server-owned. Editing does not
+      // re-enter moderation today, so an approved item keeps its current status.
+      const updates = pickAllowedFields(updateData, OWNER_EDITABLE_ITEM_FIELDS);
+      Object.assign(item, updates);
+
+      if (POINTS_DRIVING_FIELDS.some((field) => Object.prototype.hasOwnProperty.call(updates, field))) {
+        item.pointsValue = calculateItemPoints(item.condition, item.category);
+      }
+
       await item.save();
 
       return item;
@@ -225,12 +284,12 @@ class ItemService {
     try {
       const item = await Item.findById(itemId);
       if (!item) {
-        throw new Error('Item not found');
+        throw httpError(STATUS_CODES.NOT_FOUND, 'Item not found');
       }
 
       // Check ownership
       if (item.userId.toString() !== userId) {
-        throw new Error('Not authorized to delete this item');
+        throw httpError(STATUS_CODES.FORBIDDEN, 'Not authorized to delete this item');
       }
 
       await Item.findByIdAndDelete(itemId);
@@ -272,7 +331,7 @@ class ItemService {
     try {
       const item = await Item.findById(itemId);
       if (!item) {
-        throw new Error('Item not found');
+        throw httpError(STATUS_CODES.NOT_FOUND, 'Item not found');
       }
 
       // Update item status
@@ -299,7 +358,7 @@ class ItemService {
     try {
       const item = await Item.findById(itemId);
       if (!item) {
-        throw new Error('Item not found');
+        throw httpError(STATUS_CODES.NOT_FOUND, 'Item not found');
       }
 
       // Update item status

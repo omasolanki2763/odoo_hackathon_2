@@ -2,7 +2,6 @@ const { body, param, query } = require('express-validator');
 const {
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
-  ITEM_STATUSES,
   ITEM_FIT_OPTIONS,
   PAGINATION,
   validateCategoryMeasurements
@@ -221,10 +220,6 @@ const createItemValidator = [
       return true;
     }),
   
-  body('pointsValue')
-    .isInt({ min: 1 })
-    .withMessage('Points value must be a positive integer'),
-  
   body('location.city')
     .optional()
     .trim()
@@ -342,17 +337,7 @@ const updateItemValidator = [
   body('tags')
     .optional()
     .isArray()
-    .withMessage('Tags must be an array'),
-  
-  body('pointsValue')
-    .optional()
-    .isInt({ min: 1 })
-    .withMessage('Points value must be a positive integer'),
-  
-  body('status')
-    .optional()
-    .isIn(Object.values(ITEM_STATUSES))
-    .withMessage('Invalid status')
+    .withMessage('Tags must be an array')
 ];
 
 const sharedFilterFieldValidators = [

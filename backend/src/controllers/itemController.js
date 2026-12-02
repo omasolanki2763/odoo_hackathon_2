@@ -1,6 +1,21 @@
 const itemService = require('../services/itemService');
 const imageService = require('../services/imageService');
-const { successResponse, errorResponse, notFoundResponse, createdResponse, paginatedResponse } = require('../utils/response');
+const { MESSAGES, STATUS_CODES } = require('../utils/constants');
+const { successResponse, errorResponse, createdResponse, paginatedResponse } = require('../utils/response');
+
+/**
+ * Answer an item request error the same way authController does:
+ * expected errors (404/403/400) keep their message, unexpected ones collapse to
+ * the generic 500 message so internal details never reach the client.
+ */
+const sendItemError = (res, error) => {
+  const statusCode = error.statusCode
+    || (error.code === 11000 || error.name === 'ValidationError'
+      ? STATUS_CODES.BAD_REQUEST
+      : STATUS_CODES.INTERNAL_SERVER_ERROR);
+  const message = statusCode >= 500 ? MESSAGES.SERVER_ERROR : error.message;
+  return errorResponse(res, message, statusCode);
+};
 
 class ItemController {
   // Get all items with filtering
@@ -46,7 +61,7 @@ class ItemController {
 
       return paginatedResponse(res, result.items, result.pagination);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -56,7 +71,7 @@ class ItemController {
       const items = await itemService.getFeaturedItems();
       return successResponse(res, items);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -74,7 +89,7 @@ class ItemController {
 
       return paginatedResponse(res, result.items, result.pagination);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -86,7 +101,7 @@ class ItemController {
 
       return successResponse(res, item);
     } catch (error) {
-      return notFoundResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -106,7 +121,7 @@ class ItemController {
 
       return createdResponse(res, item, 'Item created successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -127,7 +142,7 @@ class ItemController {
 
       return successResponse(res, item, 'Item updated successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -141,7 +156,7 @@ class ItemController {
 
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -155,7 +170,7 @@ class ItemController {
 
       return paginatedResponse(res, result.items, result.pagination);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -169,7 +184,7 @@ class ItemController {
 
       return successResponse(res, item, 'Item approved successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -184,7 +199,7 @@ class ItemController {
 
       return successResponse(res, item, 'Item rejected successfully');
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 
@@ -212,7 +227,7 @@ class ItemController {
 
       return paginatedResponse(res, items, pagination);
     } catch (error) {
-      return errorResponse(res, error.message);
+      return sendItemError(res, error);
     }
   }
 }
