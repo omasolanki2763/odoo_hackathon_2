@@ -1,0 +1,124 @@
+/* ==========================================================================
+   ReWear 404 page. Values come from tokens.css only.
+   ========================================================================== */
+
+.not-found-page {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding: var(--space-16) 0;
+}
+
+.not-found-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.not-found-code {
+  font-family: var(--font-number);
+  font-size: 8rem; /* the page's one oversized figure, as drawn */
+  line-height: 1;
+  color: var(--color-clay);
+  margin: 0 0 var(--space-10);
+}
+
+.not-found-title {
+  font-family: var(--font-display);
+  font-size: var(--font-size-4xl);
+  font-weight: 400;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.not-found-text {
+  font-family: var(--font-body);
+  font-size: var(--font-size-lg);
+  color: var(--color-muted);
+  margin: var(--space-2) 0 var(--space-8);
+}
+
+.not-found-search {
+  display: flex;
+  gap: var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+.not-found-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  padding: var(--space-4);
+  border: 1px solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  border-radius: 0;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.not-found-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 10rem;
+  padding: var(--space-4) var(--space-8);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.not-found-button-ink { background: var(--color-ink); color: var(--color-card); }
+.not-found-button-clay { background: var(--color-clay); color: var(--color-card); }
+.not-found-button-outline { background: var(--color-card); color: var(--color-ink); border-color: var(--color-border); }
+
+.not-found-shortcuts {
+  background: var(--color-tint);
+  border: 1px solid var(--color-border);
+  padding: var(--space-8);
+}
+
+.not-found-shortcuts ul { list-style: none; margin: 0; padding: 0; }
+
+.not-found-eyebrow {
+  font-family: var(--font-label);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-clay);
+  margin: 0 0 var(--space-4);
+}
+
+.not-found-shortcut {
+  display: block;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-lg);
+  color: var(--color-clay);
+  text-decoration: none;
+}
+
+.not-found-page a:focus-visible,
+.not-found-page button:focus-visible,
+.not-found-input:focus-visible {
+  outline: 2px solid var(--color-clay);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .not-found-page { padding: var(--space-10) 0; }
+  .not-found-layout { grid-template-columns: 1fr; gap: var(--space-10); }
+  .not-found-code { font-size: 5rem; margin-bottom: var(--space-6); }
+  .not-found-title { font-size: var(--font-size-3xl); }
+  .not-found-search { flex-direction: column; gap: var(--space-3); }
+  .not-found-button { width: 100%; }
+}
