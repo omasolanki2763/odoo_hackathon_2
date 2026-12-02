@@ -171,8 +171,8 @@ const ModerationQueue = ({
 
                 return (
                   <React.Fragment key={item._id}>
-                    <tr>
-                      <td>
+                    <tr className="admin-queue-row">
+                      <td className="admin-cell-item">
                         <div className="admin-item-cell">
                           <ItemThumbnail src={photoUrl} title={item.title} />
                           <div className="admin-item-info">
@@ -186,7 +186,7 @@ const ModerationQueue = ({
                         </div>
                       </td>
 
-                      <td>
+                      <td className="admin-cell-owner" data-label="Listed by">
                         <div className="admin-listed-by">
                           <Link to={`/members/${username}`} className="admin-member-name">
                             {username}
@@ -203,23 +203,23 @@ const ModerationQueue = ({
                         </div>
                       </td>
 
-                      <td>
+                      <td data-label="Condition">
                         <span>{formatCondition(item.condition)}</span>
                       </td>
 
-                      <td>
+                      <td data-label="Points">
                         <span className="font-number" style={{ fontWeight: 600 }}>
                           {item.pointsValue || item.points || 0}
                         </span>
                       </td>
 
-                      <td>
+                      <td data-label="Submitted">
                         <time className="font-label" style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-muted)' }} dateTime={item.createdAt}>
                           {formatDate(item.createdAt)}
                         </time>
                       </td>
 
-                      <td>
+                      <td className="admin-cell-actions">
                         <div className="admin-actions-cell">
                           <button
                             type="button"
