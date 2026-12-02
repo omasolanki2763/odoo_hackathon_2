@@ -5,6 +5,8 @@
  */
 
 :root {
+  /* Widest the page content gets. Wider screens get a little more room below. */
+  --layout-max: 1440px;
   /* Core Surface & Text Palette */
   --color-paper: #F8F7F4;
   --color-card: #FFFFFF;
@@ -105,4 +107,13 @@
   font-size: var(--font-size-xs);
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+/* Large monitors: use more of the window instead of a narrow centre column. */
+@media (min-width: 1800px) {
+  :root { --layout-max: 1600px; }
+}
+
+@media (min-width: 2400px) {
+  :root { --layout-max: 1800px; }
 }

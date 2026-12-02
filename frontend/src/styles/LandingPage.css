@@ -24,7 +24,7 @@
 
 .landing-container {
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--layout-max);
   margin: 0 auto;
   padding-left: 60px;
   padding-right: 60px;
@@ -332,6 +332,11 @@
   background: var(--color-ink);
   color: var(--color-card);
   padding: var(--space-16) 0;
+  /* Paint the band out to both window edges while its text stays in the
+     column. A shadow does not take up layout width, so it cannot cause
+     sideways scrolling; the clip keeps it from spilling above or below. */
+  box-shadow: 0 0 0 100vmax var(--color-ink);
+  clip-path: inset(0 -100vmax);
 }
 
 .landing-method a:focus-visible,
