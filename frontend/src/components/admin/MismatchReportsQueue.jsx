@@ -104,8 +104,8 @@ const MismatchReportsQueue = ({
 
                 return (
                   <React.Fragment key={report._id}>
-                    <tr>
-                      <td>
+                    <tr className="admin-queue-row">
+                      <td className="admin-cell-item">
                         <div className="admin-item-info">
                           <span style={{ fontWeight: 600 }}>{item.title || 'Swapped Item'}</span>
                           {swapId && (
@@ -116,13 +116,13 @@ const MismatchReportsQueue = ({
                         </div>
                       </td>
 
-                      <td>
+                      <td data-label="Parties">
                         <div className="admin-listed-by">
                           <span className="admin-member-name">Reported by: @{reporter.username || 'member'}</span>
                         </div>
                       </td>
 
-                      <td>
+                      <td className="admin-cell-reason" data-label="Reason">
                         <div style={{ maxWidth: '280px', wordBreak: 'break-word', fontSize: 'var(--font-size-xs)' }}>
                           <strong>{report.reason || 'Not as described'}</strong>
                           {report.notes && (
@@ -131,20 +131,20 @@ const MismatchReportsQueue = ({
                         </div>
                       </td>
 
-                      <td>
+                      <td data-label="Status">
                         <span className={`admin-status-pill status-${report.status || 'open'}`}>
                           <span className="admin-status-dot" aria-hidden="true" />
                           <span>{isOpen ? 'Open' : 'Resolved'}</span>
                         </span>
                       </td>
 
-                      <td>
+                      <td data-label="Date">
                         <span className="font-label" style={{ fontSize: 'var(--font-size-xs)' }}>
                           {formatDate(report.createdAt)}
                         </span>
                       </td>
 
-                      <td>
+                      <td className="admin-cell-actions">
                         {isOpen ? (
                           <div className="admin-actions-cell">
                             <button
@@ -174,7 +174,7 @@ const MismatchReportsQueue = ({
 
                     {/* In-line resolve confirmation with admin notes */}
                     {isThisResolving && (
-                      <tr>
+                      <tr className="admin-confirm-row">
                         <td colSpan="6" style={{ padding: '0 var(--space-4) var(--space-4)' }}>
                           <div className="admin-inline-confirm" role="region" aria-label="Confirm report resolution">
                             <label htmlFor={`resolve-notes-${report._id}`} className="font-label" style={{ fontSize: 'var(--font-size-xs)' }}>
