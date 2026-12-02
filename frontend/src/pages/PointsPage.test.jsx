@@ -47,6 +47,8 @@ describe('describeEntry', () => {
     expect(describeEntry(hold('completed'))).toMatchObject({ label: 'Spent', direction: 'debit' });
     expect(describeEntry(hold('rejected'))).toMatchObject({ label: 'Held, then returned', direction: 'hold' });
     expect(describeEntry(hold('expired'))).toMatchObject({ label: 'Held, then returned' });
+    // The server counts a hold whose request no longer exists as spent; say the same.
+    expect(describeEntry(hold(null))).toMatchObject({ label: 'Spent', direction: 'debit' });
   });
 
   it('keeps the plain label for other rows', () => {

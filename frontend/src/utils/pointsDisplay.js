@@ -53,10 +53,11 @@ export const describeEntry = (entry) => {
   const label = TYPE_DETAILS[entry.type]?.label || entry.type;
   const swapStatus = entry.relatedSwap?.status;
 
-  if (entry.type !== 'hold' || !swapStatus || swapStatus === 'pending') {
+  if (entry.type !== 'hold' || swapStatus === 'pending') {
     return { ...signed, label };
   }
-  if (SETTLED_SWAP_STATUSES.includes(swapStatus)) {
+  // No request left means the points were never given back, as the server counts it.
+  if (!swapStatus || SETTLED_SWAP_STATUSES.includes(swapStatus)) {
     return { ...signed, label: 'Spent', direction: 'debit' };
   }
   return { ...signed, label: 'Held, then returned' };
