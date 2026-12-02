@@ -17,6 +17,7 @@ const ProposeSwapPage = lazy(() => import('./pages/ProposeSwapPage'));
 const SwapsPage = lazy(() => import('./pages/SwapsPage'));
 const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage'));
 const PointsPage = lazy(() => import('./pages/PointsPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 const LoadingSpinner = () => (
   <div className="app-shell-loading" role="status" aria-label="Loading page">
@@ -112,6 +113,8 @@ function App() {
                 </AdminRoute>
               }
             />
+            {/* Any address the routes above do not know. */}
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </Layout>
