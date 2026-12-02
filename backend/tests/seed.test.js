@@ -7,49 +7,10 @@ const Notification = require('../src/models/Notification');
 const PointsTransaction = require('../src/models/PointsTransaction');
 const MismatchReport = require('../src/models/MismatchReport');
 const AdminAction = require('../src/models/AdminAction');
-const {
-  ITEM_CATEGORIES,
-  POINTS_TRANSACTION_TYPES: TYPES,
-  SWAP_STATUSES
-} = require('../src/utils/constants');
+const { ITEM_CATEGORIES } = require('../src/utils/constants');
+// The same calculation the points page and dashboard use.
+const { computePointsTotals } = require('../src/utils/pointsTotals');
 const { runSeed } = require('../scripts/seed');
-
-const EARNED_TYPES = [TYPES.EARNED, TYPES.RECEIVED, TYPES.BONUS];
-const DEBIT_TYPES = [TYPES.SPENT, TYPES.SENT, TYPES.PENALTY];
-const SETTLED_STATUSES = [SWAP_STATUSES.ACCEPTED, SWAP_STATUSES.COMPLETED];
-
-const outcomeOf = (swapStatus) => {
-  if (!swapStatus) return 'unlinked';
-  if (swapStatus === SWAP_STATUSES.PENDING) return 'held';
-  return SETTLED_STATUSES.includes(swapStatus) ? 'settled' : 'returned';
-};
-
-// Copied from pointsTotals rule (PR #20): balance = earned - spent - heldNow.
-const computePointsTotals = async (userId) => {
-  const rows = await PointsTransaction.find({ userId }).select('type amount relatedSwapId').lean();
-  const swapIds = rows.filter((row) => row.relatedSwapId).map((row) => row.relatedSwapId);
-  const swaps = swapIds.length > 0 ? await Swap.find({ _id: { $in: swapIds } }).select('status').lean() : [];
-  const statusBySwap = new Map(swaps.map((swap) => [String(swap._id), swap.status]));
-
-  const totals = { earned: 0, spent: 0, heldNow: 0 };
-  for (const row of rows) {
-    const amount = Math.max(0, Number(row.amount) || 0);
-    const outcome = outcomeOf(statusBySwap.get(String(row.relatedSwapId)));
-
-    if (EARNED_TYPES.includes(row.type)) {
-      totals.earned += amount;
-    } else if (DEBIT_TYPES.includes(row.type)) {
-      totals.spent += amount;
-    } else if (row.type === TYPES.HOLD) {
-      if (outcome === 'held') totals.heldNow += amount;
-      else if (outcome === 'settled' || outcome === 'unlinked') totals.spent += amount;
-    } else if (row.type === TYPES.REFUND) {
-      if (outcome === 'settled') totals.spent -= amount;
-      else if (outcome === 'unlinked') totals.earned += amount;
-    }
-  }
-  return totals;
-};
 
 beforeAll(connect);
 afterAll(disconnect);
