@@ -26,4 +26,17 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    files: ['src/**/*.{js,jsx}'],
+    ignores: ['**/*.test.{js,jsx}', 'src/test/**'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message: 'Use the shared client in src/api.js so requests reach the API host.',
+        },
+      ],
+    },
+  },
 ])

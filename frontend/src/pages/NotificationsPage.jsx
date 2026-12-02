@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import api from '../api';
 import { getToken } from '../utils/authStorage';
 import '../styles/NotificationsPage.css';
 
@@ -126,27 +127,17 @@ const NotificationsPage = () => {
       }
       setError(null);
 
-      const listPromise = fetch(`/api/notifications?page=${page}&limit=${PAGE_SIZE}`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
+      const listPromise = api.get('/notifications', {
+        params: { page, limit: PAGE_SIZE }
       });
 
       const countPromise = !append
-        ? fetch('/api/notifications/unread/count', {
-            headers: {
-              Authorization: `Bearer ${token}`
-            }
-          }).catch(() => null)
+        ? api.get('/notifications/unread/count').catch(() => null)
         : Promise.resolve(null);
 
       const [res, countRes] = await Promise.all([listPromise, countPromise]);
 
-      if (!res.ok) {
-        throw new Error('Unable to load notifications. Please try again.');
-      }
-
-      const json = await res.json();
+      const json = res?.data || {};
       const rawList = json.data?.notifications || json.data || [];
       const incoming = Array.isArray(rawList) ? rawList : [];
 
@@ -162,14 +153,12 @@ const NotificationsPage = () => {
         setNotifications(incoming);
       }
 
-      if (countRes && countRes.ok) {
-        const countJson = await countRes.json();
-        if (typeof countJson?.data?.unreadCount === 'number') {
-          setServerUnreadCount(countJson.data.unreadCount);
-        }
+      const countJson = countRes?.data;
+      if (typeof countJson?.data?.unreadCount === 'number') {
+        setServerUnreadCount(countJson.data.unreadCount);
       }
     } catch (err) {
-      setError(err.message || 'Unable to load notifications.');
+      setError(err.response?.data?.message || 'Unable to load notifications. Please try again.');
     } finally {
       if (append) {
         setLoadingMore(false);
@@ -195,22 +184,13 @@ const NotificationsPage = () => {
 
     try {
       setMarkingAll(true);
-      const res = await fetch('/api/notifications/read-all', {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to mark all as read');
-      }
+      await api.put('/notifications/read-all');
 
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setServerUnreadCount((prev) => (prev === null ? null : 0));
       window.dispatchEvent(new Event('notifications-updated'));
     } catch (err) {
-      setError(err.message || 'Failed to mark notifications as read');
+      setError(err.response?.data?.message || 'Failed to mark notifications as read');
     } finally {
       setMarkingAll(false);
     }
@@ -225,16 +205,7 @@ const NotificationsPage = () => {
     if (targetItem?.isRead) return;
 
     try {
-      const res = await fetch(`/api/notifications/${notificationId}/read`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to update notification');
-      }
+      await api.put(`/notifications/${notificationId}/read`);
 
       setNotifications((prev) =>
         prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
@@ -242,7 +213,7 @@ const NotificationsPage = () => {
       setServerUnreadCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
       window.dispatchEvent(new Event('notifications-updated'));
     } catch (err) {
-      setError(err.message || 'Failed to mark notification as read');
+      setError(err.response?.data?.message || 'Failed to mark notification as read');
     }
   };
 

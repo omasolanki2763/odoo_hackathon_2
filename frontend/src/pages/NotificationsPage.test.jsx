@@ -2,7 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import api from '../api';
 import NotificationsPage from './NotificationsPage';
+
+vi.mock('../api', () => ({
+  default: {
+    get: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
+  },
+}));
 
 const mockNotifications = [
   {
@@ -43,41 +52,44 @@ const renderPage = () =>
 
 describe('NotificationsPage', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     localStorage.setItem('token', 'valid-test-token');
-    vi.stubGlobal('fetch', vi.fn((url, options) => {
-      const urlStr = String(url);
 
-      if (urlStr.includes('/api/notifications/read-all')) {
+    api.get.mockImplementation((url) => {
+      if (url === '/notifications/unread/count') {
         return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, message: 'All marked as read' })
+          data: { success: true, data: { unreadCount: 2 } }
         });
       }
 
-      if (urlStr.includes('/api/notifications/') && options?.method === 'PUT') {
+      if (url === '/notifications') {
         return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, data: { isRead: true } })
+          data: { success: true, data: mockNotifications }
         });
       }
 
-      if (urlStr.includes('/api/notifications')) {
+      return Promise.resolve({ data: { success: true } });
+    });
+
+    api.put.mockImplementation((url) => {
+      if (url === '/notifications/read-all') {
         return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, data: mockNotifications })
+          data: { success: true, message: 'All marked as read' }
         });
       }
 
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ success: true })
-      });
-    }));
+      if (url.startsWith('/notifications/') && url.endsWith('/read')) {
+        return Promise.resolve({
+          data: { success: true, data: { isRead: true } }
+        });
+      }
+
+      return Promise.resolve({ data: { success: true } });
+    });
   });
 
   afterEach(() => {
     localStorage.clear();
-    vi.restoreAllMocks();
   });
 
   it('renders notifications list with breadcrumb, header, and honest email notice', async () => {
@@ -153,19 +165,19 @@ describe('NotificationsPage', () => {
   });
 
   it('renders empty state when no notifications exist', async () => {
-    vi.stubGlobal('fetch', vi.fn((url) => {
-      const urlStr = String(url);
-      if (urlStr.includes('/api/notifications')) {
+    api.get.mockImplementation((url) => {
+      if (url === '/notifications/unread/count') {
         return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, data: [] })
+          data: { success: true, data: { unreadCount: 0 } }
         });
       }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ success: true })
-      });
-    }));
+      if (url === '/notifications') {
+        return Promise.resolve({
+          data: { success: true, data: [] }
+        });
+      }
+      return Promise.resolve({ data: { success: true } });
+    });
 
     renderPage();
 
@@ -174,19 +186,12 @@ describe('NotificationsPage', () => {
   });
 
   it('renders error alert with retry button on network failure', async () => {
-    vi.stubGlobal('fetch', vi.fn((url) => {
-      const urlStr = String(url);
-      if (urlStr.includes('/api/notifications')) {
-        return Promise.resolve({
-          ok: false,
-          status: 500
-        });
+    api.get.mockImplementation((url) => {
+      if (url === '/notifications') {
+        return Promise.reject(new Error('Request failed with status code 500'));
       }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ success: true })
-      });
-    }));
+      return Promise.resolve({ data: { success: true, data: { unreadCount: 0 } } });
+    });
 
     renderPage();
 
@@ -207,50 +212,39 @@ describe('NotificationsPage', () => {
       createdAt: new Date(Date.now() - idx * 60 * 1000).toISOString()
     }));
 
-    const fetchMock = vi.fn((url) => {
-      const urlStr = String(url);
-
-      if (urlStr.includes('/api/notifications/unread/count')) {
+    api.get.mockImplementation((url, config) => {
+      if (url === '/notifications/unread/count') {
         return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, data: { unreadCount: 55 } })
+          data: { success: true, data: { unreadCount: 55 } }
         });
       }
 
-      if (urlStr.includes('/api/notifications')) {
-        const parsed = new URL(urlStr, 'http://localhost');
-        const page = Number(parsed.searchParams.get('page') || '1');
-        const limit = Number(parsed.searchParams.get('limit') || '50');
+      if (url === '/notifications') {
+        const page = Number(config?.params?.page || 1);
+        const limit = Number(config?.params?.limit || 50);
         const start = (page - 1) * limit;
         const slice = all55.slice(start, start + limit);
         const totalPages = Math.ceil(all55.length / limit);
         return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              success: true,
-              data: slice,
-              pagination: {
-                currentPage: page,
-                totalPages,
-                totalItems: all55.length,
-                itemsPerPage: limit,
-                hasNextPage: page < totalPages,
-                hasPrevPage: page > 1,
-                nextPage: page < totalPages ? page + 1 : null,
-                prevPage: page > 1 ? page - 1 : null
-              }
-            })
+          data: {
+            success: true,
+            data: slice,
+            pagination: {
+              currentPage: page,
+              totalPages,
+              totalItems: all55.length,
+              itemsPerPage: limit,
+              hasNextPage: page < totalPages,
+              hasPrevPage: page > 1,
+              nextPage: page < totalPages ? page + 1 : null,
+              prevPage: page > 1 ? page - 1 : null
+            }
+          }
         });
       }
 
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ success: true })
-      });
+      return Promise.resolve({ data: { success: true } });
     });
-
-    vi.stubGlobal('fetch', fetchMock);
 
     renderPage();
 
@@ -270,7 +264,7 @@ describe('NotificationsPage', () => {
     expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('Unread (55)');
     expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
     expect(
-      fetchMock.mock.calls.some(([calledUrl]) => String(calledUrl).includes('page=2'))
+      api.get.mock.calls.some(([calledUrl, config]) => calledUrl === '/notifications' && config?.params?.page === 2)
     ).toBe(true);
   });
 });
