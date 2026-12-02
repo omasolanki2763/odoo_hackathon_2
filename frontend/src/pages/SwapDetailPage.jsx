@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api from '../api';
 import { getStoredUser } from '../utils/authStorage';
+import { memberHandle } from '../utils/memberHandle';
 import { refreshSessionUser } from '../utils/refreshSessionUser';
 import RateSwapCard from '../components/RateSwapCard';
 import '../styles/SwapDetailPage.css';
@@ -76,7 +77,7 @@ const getErrorCode = (status) => {
 };
 
 const getInitials = (userObj) => {
-  if (!userObj) return 'RW';
+  if (!userObj || !memberHandle(userObj.username).href) return 'RW';
   if (userObj.firstName && userObj.lastName) {
     return `${userObj.firstName.charAt(0)}${userObj.lastName.charAt(0)}`.toUpperCase();
   }
@@ -299,7 +300,9 @@ const SwapDetailPage = () => {
   const isOwner = Boolean(currentUserId && ownerId && String(currentUserId) === String(ownerId));
   const isRequester = Boolean(currentUserId && requesterId && String(currentUserId) === String(requesterId));
   const partner = isOwner ? requester : owner;
-  const partnerUsername = partner?.username || 'member';
+  const partnerHandle = memberHandle(partner?.username);
+  const requesterHandle = memberHandle(requester?.username);
+  const ownerHandle = memberHandle(owner?.username);
   const partnerSince = partner?.createdAt ? new Date(partner.createdAt).getFullYear() : null;
 
   const statusMeta = STATUS_META[swap.status] || {
@@ -332,12 +335,12 @@ const SwapDetailPage = () => {
       return 'No points change hands (item-for-item exchange).';
     }
     if (swap.status === 'pending') {
-      return `Held: ${pointsOffered} points held from @${requester?.username || 'requester'} until accepted, declined, cancelled, or expired.`;
+      return `Held: ${pointsOffered} points held from ${requesterHandle.label} until accepted, declined, cancelled, or expired.`;
     }
     if (swap.status === 'accepted' || swap.status === 'completed') {
-      return `Transferred: ${pointsOffered} points credited to @${owner?.username || 'owner'}.`;
+      return `Transferred: ${pointsOffered} points credited to ${ownerHandle.label}.`;
     }
-    return `Refunded: ${pointsOffered} points returned to @${requester?.username || 'requester'}.`;
+    return `Refunded: ${pointsOffered} points returned to ${requesterHandle.label}.`;
   };
 
   const renderRoleActions = () => {
@@ -345,7 +348,7 @@ const SwapDetailPage = () => {
       return (
         <>
           <p className="swdetail-side-copy">
-            @{requester?.username || 'This member'} offered their garment
+            {requesterHandle.label} offered their garment
             {pointsOffered > 0 ? ` with +${pointsOffered} points` : ''}. Accept to confirm the
             exchange or decline to release both items.
           </p>
@@ -422,7 +425,7 @@ const SwapDetailPage = () => {
       return (
         <>
           <p className="swdetail-side-copy">
-            Waiting for @{owner?.username || 'the owner'} to respond.
+            Waiting for {ownerHandle.label} to respond.
             {pointsOffered > 0
               ? ` Cancelling refunds your ${pointsOffered} held points immediately.`
               : ''}
@@ -502,8 +505,8 @@ const SwapDetailPage = () => {
           <div className="swdetail-header-row">
             <h1 className="swdetail-title">
               {swap.type === 'redeem'
-                ? `Redeem with @${partnerUsername}`
-                : `Swap with @${partnerUsername}`}
+                ? `Redeem with ${partnerHandle.label}`
+                : `Swap with ${partnerHandle.label}`}
             </h1>
             <span className={`swdetail-pill ${statusMeta.className}`}>
               <span aria-hidden="true">●</span>
@@ -590,8 +593,8 @@ const SwapDetailPage = () => {
                     );
                     const txActorHandle =
                       String(txActorId) === String(requesterId)
-                        ? requester?.username || 'requester'
-                        : owner?.username || 'owner';
+                        ? requesterHandle
+                        : ownerHandle;
                     const amountPrefix = isOwnTx ? txInfo.sign : '';
 
                     return (
@@ -605,7 +608,7 @@ const SwapDetailPage = () => {
                             <p className="swdetail-tx-date">
                               {!isOwnTx && (
                                 <span className="swdetail-tx-actor">
-                                  @{txActorHandle}&apos;s points &bull;{' '}
+                                  {txActorHandle.label}&apos;s points &bull;{' '}
                                 </span>
                               )}
                               {formatDateTime(tx.createdAt)}
@@ -670,7 +673,7 @@ const SwapDetailPage = () => {
               <RateSwapCard
                 swapId={id}
                 itemTitle={ratedItemTitle}
-                partnerUsername={partnerUsername}
+                partnerUsername={partner?.username}
                 onSubmitted={() => setJustSubmittedRating(true)}
               />
             )}
@@ -719,16 +722,22 @@ const SwapDetailPage = () => {
                 </div>
                 <div>
                   <p className="swdetail-partner-handle">
-                    <Link to={`/members/${partnerUsername}`} className="swdetail-partner-link">
-                      @{partnerUsername}
-                    </Link>
+                    {partnerHandle.href ? (
+                      <Link to={partnerHandle.href} className="swdetail-partner-link">
+                        {partnerHandle.label}
+                      </Link>
+                    ) : (
+                      <span className="swdetail-partner-link">{partnerHandle.label}</span>
+                    )}
                   </p>
                   <p className="swdetail-partner-meta">
                     {partnerSince ? `Member since ${partnerSince}` : 'Community member'}
                   </p>
-                  <Link to={`/members/${partnerUsername}`} className="swdetail-inline-link">
-                    View rack &rsaquo;
-                  </Link>
+                  {partnerHandle.href && (
+                    <Link to={partnerHandle.href} className="swdetail-inline-link">
+                      View rack &rsaquo;
+                    </Link>
+                  )}
                 </div>
               </div>
             </section>

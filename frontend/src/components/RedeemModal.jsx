@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { memberHandle } from '../utils/memberHandle';
 
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
@@ -152,7 +153,7 @@ const RedeemModal = ({
               {item.title}
             </h2>
             <p className="redeem-modal-sub">
-              {ownerUsername ? `@${ownerUsername}` : 'Community Member'} &bull; Size{' '}
+              {ownerUsername ? memberHandle(ownerUsername).label : 'Community Member'} &bull; Size{' '}
               {item.size || 'One Size'}
             </p>
           </div>

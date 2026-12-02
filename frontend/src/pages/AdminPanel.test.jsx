@@ -150,7 +150,7 @@ describe('AdminPanel', () => {
     renderPage();
 
     expect(await screen.findByText('Fisherman Wool Knit')).toBeInTheDocument();
-    expect(screen.getAllByText('mia_rewears').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('@mia_rewears').length).toBeGreaterThan(0);
 
     const approveBtn = screen.getByRole('button', { name: /approve fisherman wool knit/i });
     await user.click(approveBtn);

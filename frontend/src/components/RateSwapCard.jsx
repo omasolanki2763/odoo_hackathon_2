@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import api from '../api';
+import { memberHandle } from '../utils/memberHandle';
 
 const MATCH_OPTIONS = [
   { value: 'yes', label: 'Yes, exactly as described' },
@@ -127,7 +128,7 @@ const RateSwapCard = ({ swapId, itemTitle, partnerUsername, onSubmitted }) => {
 
         <div className="swdetail-stars-block">
           <span className="swdetail-eyebrow" id="star-group-label">
-            YOUR RATING FOR @{partnerUsername}
+            YOUR RATING FOR {memberHandle(partnerUsername).label}
           </span>
           <div className="swdetail-stars-row">
             <div

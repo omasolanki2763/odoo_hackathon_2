@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { memberHandle } from '../../utils/memberHandle';
 
 const getItemImageUrl = (item) => {
   if (!item?.images || item.images.length === 0) return item?.image || null;
@@ -163,7 +164,7 @@ const ModerationQueue = ({
                 const isItemActionRunning = actionLoadingId === item._id;
                 const isThisRejecting = rejectingId === item._id;
                 const user = item.userId || item.user || {};
-                const username = user.username || 'member';
+                const userHandle = memberHandle(user.username);
                 const hasRating = typeof user.rating === 'number' && user.rating > 0;
                 const rating = hasRating ? user.rating : null;
                 const isLowRating = hasRating && rating < 3.5;
@@ -188,9 +189,13 @@ const ModerationQueue = ({
 
                       <td className="admin-cell-owner" data-label="Listed by">
                         <div className="admin-listed-by">
-                          <Link to={`/members/${username}`} className="admin-member-name">
-                            {username}
-                          </Link>
+                          {userHandle.href ? (
+                            <Link to={userHandle.href} className="admin-member-name">
+                              {userHandle.label}
+                            </Link>
+                          ) : (
+                            <span className="admin-member-name">{userHandle.label}</span>
+                          )}
                           {hasRating ? (
                             <div className="admin-rating-stars" aria-label={`Rating ${rating.toFixed(1)} out of 5`}>
                               <span>{'★'.repeat(Math.round(rating))}</span>
