@@ -1,8 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import api from '../api';
 import Navbar from './Navbar';
+
+vi.mock('../api', () => ({
+  default: {
+    get: vi.fn(),
+  },
+}));
 
 /**
  * Render the Navbar inside a router, because it uses NavLink and useNavigate.
@@ -38,6 +45,13 @@ const openAvatarMenu = async (username) => {
 };
 
 describe('Navbar', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.get.mockResolvedValue({
+      data: { success: true, data: { unreadCount: 0 } },
+    });
+  });
+
   it('shows the guest actions when no token is stored', () => {
     renderNavbar();
 
@@ -132,5 +146,17 @@ describe('Navbar', () => {
     const close = screen.getByRole('button', { name: 'Close navigation menu' });
     expect(close).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+  });
+
+  it('loads the unread notification count via the shared api client', async () => {
+    api.get.mockResolvedValue({
+      data: { success: true, data: { unreadCount: 3 } },
+    });
+    signInAs({ username: 'clara_mends', points: 120 });
+
+    renderNavbar();
+
+    expect(await screen.findByRole('link', { name: 'Notifications (3 unread)' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/notifications/unread/count');
   });
 });

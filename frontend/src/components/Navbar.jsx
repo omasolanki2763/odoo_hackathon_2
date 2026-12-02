@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import api from '../api';
 import { getToken, getStoredUser, clearAuthSession } from '../utils/authStorage';
 
 const NAV_LINKS = [
@@ -27,16 +28,10 @@ const Navbar = () => {
       return;
     }
     try {
-      const res = await fetch('/api/notifications/unread/count', {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data && typeof json.data.unreadCount === 'number') {
-          setUnreadCount(json.data.unreadCount);
-        }
+      const res = await api.get('/notifications/unread/count');
+      const json = res?.data;
+      if (json?.success && json.data && typeof json.data.unreadCount === 'number') {
+        setUnreadCount(json.data.unreadCount);
       }
     } catch {
       // Fail silently on network errors
