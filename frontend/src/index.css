@@ -10,8 +10,9 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #181a1b;
-  color: #f3f3f3;
+  /* Paper, not the old dark theme: any gap between page sections showed dark strips. */
+  background: var(--color-paper);
+  color: var(--color-ink);
   line-height: 1.6;
   overflow-x: hidden;
 }
