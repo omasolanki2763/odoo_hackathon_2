@@ -100,46 +100,94 @@ const getNotificationLinkText = (notification) => {
   return 'View details >';
 };
 
+const PAGE_SIZE = 50;
+
 const NotificationsPage = () => {
   const [notifications, setNotifications] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [serverUnreadCount, setServerUnreadCount] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all');
   const [markingAll, setMarkingAll] = useState(false);
 
   const navigate = useNavigate();
 
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (page = 1, { append = false } = {}) => {
     const token = getToken();
     if (!token) return;
 
     try {
-      setLoading(true);
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
 
-      const res = await fetch('/api/notifications?limit=50', {
+      const listPromise = fetch(`/api/notifications?page=${page}&limit=${PAGE_SIZE}`, {
         headers: {
           Authorization: `Bearer ${token}`
         }
       });
+
+      const countPromise = !append
+        ? fetch('/api/notifications/unread/count', {
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          }).catch(() => null)
+        : Promise.resolve(null);
+
+      const [res, countRes] = await Promise.all([listPromise, countPromise]);
 
       if (!res.ok) {
         throw new Error('Unable to load notifications. Please try again.');
       }
 
       const json = await res.json();
-      const list = json.data?.notifications || json.data || [];
-      setNotifications(Array.isArray(list) ? list : []);
+      const rawList = json.data?.notifications || json.data || [];
+      const incoming = Array.isArray(rawList) ? rawList : [];
+
+      setPagination(json.pagination || null);
+
+      if (append) {
+        setNotifications((prev) => {
+          const seen = new Set(prev.map((n) => n._id));
+          const next = incoming.filter((n) => !seen.has(n._id));
+          return [...prev, ...next];
+        });
+      } else {
+        setNotifications(incoming);
+      }
+
+      if (countRes && countRes.ok) {
+        const countJson = await countRes.json();
+        if (typeof countJson?.data?.unreadCount === 'number') {
+          setServerUnreadCount(countJson.data.unreadCount);
+        }
+      }
     } catch (err) {
       setError(err.message || 'Unable to load notifications.');
     } finally {
-      setLoading(false);
+      if (append) {
+        setLoadingMore(false);
+      } else {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchNotifications();
+    fetchNotifications(1);
   }, [fetchNotifications]);
+
+  const handleLoadMore = () => {
+    if (loadingMore || !pagination?.hasNextPage) return;
+    const nextPage = pagination.nextPage || (pagination.currentPage || 1) + 1;
+    fetchNotifications(nextPage, { append: true });
+  };
 
   const handleMarkAllRead = async () => {
     const token = getToken();
@@ -159,6 +207,7 @@ const NotificationsPage = () => {
       }
 
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setServerUnreadCount((prev) => (prev === null ? null : 0));
       window.dispatchEvent(new Event('notifications-updated'));
     } catch (err) {
       setError(err.message || 'Failed to mark notifications as read');
@@ -171,6 +220,9 @@ const NotificationsPage = () => {
     e.stopPropagation();
     const token = getToken();
     if (!token) return;
+
+    const targetItem = notifications.find((n) => n._id === notificationId);
+    if (targetItem?.isRead) return;
 
     try {
       const res = await fetch(`/api/notifications/${notificationId}/read`, {
@@ -187,6 +239,7 @@ const NotificationsPage = () => {
       setNotifications((prev) =>
         prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
       );
+      setServerUnreadCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
       window.dispatchEvent(new Event('notifications-updated'));
     } catch (err) {
       setError(err.message || 'Failed to mark notification as read');
@@ -204,9 +257,14 @@ const NotificationsPage = () => {
     }
   };
 
+  const serverTotal = pagination?.totalItems ?? pagination?.total ?? null;
+
   const counts = useMemo(() => {
-    const total = notifications.length;
-    const unread = notifications.filter((n) => !n.isRead).length;
+    const total = typeof serverTotal === 'number' ? serverTotal : notifications.length;
+    const unread =
+      typeof serverUnreadCount === 'number'
+        ? serverUnreadCount
+        : notifications.filter((n) => !n.isRead).length;
     const swaps = notifications.filter((n) => n.type?.startsWith('swap_')).length;
     const points = notifications.filter((n) => n.type?.startsWith('points_')).length;
     const admin = notifications.filter(
@@ -214,7 +272,7 @@ const NotificationsPage = () => {
     ).length;
 
     return { all: total, unread, swaps, points, admin };
-  }, [notifications]);
+  }, [notifications, serverTotal, serverUnreadCount]);
 
   const filteredNotifications = useMemo(() => {
     return notifications.filter((n) => {
@@ -264,7 +322,7 @@ const NotificationsPage = () => {
               <button
                 type="button"
                 className="notifications-alert-btn"
-                onClick={fetchNotifications}
+                onClick={() => fetchNotifications(1)}
               >
                 Retry
               </button>
@@ -432,6 +490,22 @@ const NotificationsPage = () => {
                     </div>
                   </section>
                 ))}
+              </div>
+            )}
+
+            {!loading && pagination?.hasNextPage && (
+              <div className="notifications-load-more-wrap">
+                <span className="notifications-load-more-status font-label">
+                  Showing {notifications.length} of {counts.all} notifications
+                </span>
+                <button
+                  type="button"
+                  className="notifications-load-more-btn"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? 'Loading more...' : 'Load more'}
+                </button>
               </div>
             )}
 
