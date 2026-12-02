@@ -265,6 +265,13 @@ const Navbar = () => {
                         >
                           Points history
                         </Link>
+                        <Link
+                          to="/settings"
+                          className="shell-dropdown-item"
+                          role="menuitem"
+                        >
+                          Settings
+                        </Link>
                         {user?.isAdmin && (
                           <Link
                             to="/admin"
@@ -374,6 +381,16 @@ const Navbar = () => {
                   )}
                 </NavLink>
               </>
+            )}
+            {isAuthenticated && (
+              <NavLink
+                to="/settings"
+                className={({ isActive }) =>
+                  `shell-mobile-link${isActive ? ' is-active' : ''}`
+                }
+              >
+                Settings
+              </NavLink>
             )}
             {isAuthenticated && user?.isAdmin && (
               <NavLink

@@ -78,6 +78,7 @@ describe('Navbar', () => {
     const phoneMenu = screen.getByRole('navigation', { name: 'Mobile navigation' });
     expect(within(phoneMenu).getByRole('link', { name: 'Points history' })).toHaveAttribute('href', '/points');
     expect(screen.getByRole('link', { name: '120 points balance' })).toHaveAttribute('href', '/points');
+    expect(within(phoneMenu).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
 
   it('falls back to a zero balance when points are missing', () => {
