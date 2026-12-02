@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { connect, disconnect } = require('./setup');
 const User = require('../src/models/User');
 const Item = require('../src/models/Item');
@@ -32,18 +34,38 @@ describe('Demo database seed script', () => {
     expect(members).toHaveLength(3);
     expect(admins).toHaveLength(1);
 
-    // 7 listings total: 5 approved (1 redeemed, 4 available) + 2 waiting for review
-    expect(items).toHaveLength(7);
+    const availableItems = items.filter((item) => item.status === 'available');
+    expect(availableItems.length).toBeGreaterThanOrEqual(10);
+
     const pendingItems = items.filter((item) => item.status === 'pending');
     expect(pendingItems).toHaveLength(2);
+
+    const demoPhotosDir = path.resolve(__dirname, '../../frontend/public/demo-photos');
+    const creditsPath = path.join(demoPhotosDir, 'CREDITS.md');
+    const creditsText = fs.readFileSync(creditsPath, 'utf8');
+    const creditedFiles = new Set(
+      Array.from(creditsText.matchAll(/`([^`]+\.jpg)`/g), (match) => match[1])
+    );
+    expect(creditedFiles.has('trench-coat.jpg')).toBe(false);
 
     const allowedCategories = Object.values(ITEM_CATEGORIES);
     for (const item of items) {
       expect(allowedCategories).toContain(item.category);
       expect(Array.isArray(item.images)).toBe(true);
       expect(item.images.length).toBeGreaterThan(0);
-      expect(item.images[0].url).toMatch(/^\/demo-photos\/.+\.jpg$/);
+      const imageUrl = item.images[0].url;
+      expect(imageUrl).toMatch(/^\/demo-photos\/.+\.jpg$/);
+      const filename = path.basename(imageUrl);
+      expect(filename).not.toBe('trench-coat.jpg');
+      expect(fs.existsSync(path.join(demoPhotosDir, filename))).toBe(true);
+      expect(creditedFiles.has(filename)).toBe(true);
     }
+
+    // Available items span all 3 demo members and all 6 categories
+    const availableOwners = new Set(availableItems.map((i) => i.userId.toString()));
+    expect(availableOwners.size).toBe(3);
+    const availableCategories = new Set(availableItems.map((i) => i.category));
+    expect(availableCategories.size).toBe(allowedCategories.length);
 
     // 1 completed & rated redemption + 1 open swap request
     expect(swaps).toHaveLength(2);
