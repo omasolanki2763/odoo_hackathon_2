@@ -274,21 +274,11 @@ class AuthService {
       );
     }
 
-    // 2. Decline any request that was already on its way when the account was
-    //    claimed, then remove the listings that never changed hands. Declining
-    //    frees a reserved item, so removal must come after it. Two rounds,
-    //    because a request already past its checks can still reserve an item
-    //    during the first removal; after the claim no new request can start.
-    for (let round = 0; round < CLEANUP_ROUNDS; round += 1) {
-      await this.declineRequestsLeftBehind(user._id);
-      await Item.deleteMany({ userId: user._id, status: { $in: REMOVABLE_ITEM_STATUSES } });
-    }
-
-    // 3. Scrub personal data.
-    await Notification.deleteMany({ userId: user._id });
-
+    // 2. Scrub personal data straight away, so nothing later in the clean-up
+    //    can leave a locked account still holding it.
     const idText = String(user._id);
-    // "del_" + 24 hex characters: unique, and still matches the username rules.
+    // "del_" + 24 hex characters: unique, matches the username rules, and the
+    // prefix is reserved so no member can register it.
     user.username = `del_${idText}`;
     // .invalid is a reserved top-level domain, so this address can never receive mail.
     user.email = `deleted-${idText}@deleted.invalid`;
@@ -298,6 +288,17 @@ class AuthService {
     user.password = crypto.randomBytes(UNUSABLE_PASSWORD_BYTES).toString('hex');
     user.status = DELETED_STATUS;
     await user.save();
+    await Notification.deleteMany({ userId: user._id });
+
+    // 3. Decline any request that was already on its way when the account was
+    //    claimed, then remove the listings that never changed hands. Declining
+    //    frees a reserved item, so removal must come after it. Two rounds,
+    //    because a request already past its checks can still reserve an item
+    //    during the first removal; after the claim no new request can start.
+    for (let round = 0; round < CLEANUP_ROUNDS; round += 1) {
+      await this.declineRequestsLeftBehind(user._id);
+      await Item.deleteMany({ userId: user._id, status: { $in: REMOVABLE_ITEM_STATUSES } });
+    }
 
     return { message: 'Your account has been deleted' };
   }
@@ -315,10 +316,16 @@ class AuthService {
     }).select('itemOwnerId');
 
     for (const swap of leftBehind) {
-      if (String(swap.itemOwnerId) === String(userId)) {
-        await swapService.rejectSwap(swap._id, userId, 'This member deleted their account');
-      } else {
-        await swapService.cancelSwap(swap._id, userId);
+      try {
+        if (String(swap.itemOwnerId) === String(userId)) {
+          await swapService.rejectSwap(swap._id, userId, 'This member deleted their account');
+        } else {
+          await swapService.cancelSwap(swap._id, userId);
+        }
+      } catch (error) {
+        // Usually the other member closed it at the same moment. One request
+        // must not stop the rest; an unclosed one still expires and refunds.
+        console.error('Could not close a request left by a deleted account:', swap._id.toString(), error.message);
       }
     }
   }
