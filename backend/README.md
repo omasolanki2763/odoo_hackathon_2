@@ -188,7 +188,7 @@ Backend service for ReWear, built with Node.js 24, Express 4, and MongoDB (Mongo
 ```bash
 npm run dev     # Start API with nodemon
 npm start       # Start API with node server.js
-npm test        # Run Jest + Supertest suite (16 suites, 154 tests)
+npm test        # Run the Jest + Supertest suite
 npm run seed    # Wipe and seed sample data (rewear_demo database only)
 ```
 

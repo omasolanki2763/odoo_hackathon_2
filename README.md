@@ -132,7 +132,7 @@ cd backend
 npm test
 ```
 
-- Runs Jest with `mongodb-memory-server` and Supertest (`16` test suites, `154` tests passed).
+- Runs Jest with `mongodb-memory-server` and Supertest.
 
 ### Frontend
 
@@ -143,8 +143,8 @@ npm run lint
 npm run build
 ```
 
-- `npm test`: runs Vitest + Testing Library (`11` test files, `54` tests passed).
-- `npm run lint`: runs ESLint (`0` errors).
+- `npm test`: runs Vitest + Testing Library.
+- `npm run lint`: runs ESLint.
 - `npm run build`: builds the Vite production bundle in `frontend/dist`.
 
 ## Security notes
