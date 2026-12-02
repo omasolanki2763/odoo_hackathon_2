@@ -118,7 +118,12 @@ const AdminPanel = () => {
   const handleApproveItem = async (itemId) => {
     try {
       setActionLoadingId(itemId);
-      await api.put(`/admin/items/${itemId}/approve`);
+      setError(null);
+      // Send the reviewed listing's updatedAt so the server refuses stale approvals with 409.
+      const reviewedItem = pendingItems.find((item) => item._id === itemId);
+      await api.put(`/admin/items/${itemId}/approve`, {
+        reviewedAt: reviewedItem?.updatedAt
+      });
       await fetchAllAdminData();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to approve item');
