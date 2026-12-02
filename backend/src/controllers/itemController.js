@@ -1,6 +1,6 @@
 const itemService = require('../services/itemService');
 const { serviceErrorResponse } = require('../utils/serviceError');
-const { toOwnListingPhotos } = require('../utils/listingPhotos');
+const { toOwnListingPhotos, listingPhotoFolder } = require('../utils/listingPhotos');
 const imageService = require('../services/imageService');
 const { successResponse, errorResponse, notFoundResponse, createdResponse, paginatedResponse } = require('../utils/response');
 
@@ -100,7 +100,7 @@ class ItemController {
 
       // Process uploaded images
       if (req.files && req.files.length > 0) {
-        const images = await imageService.processItemImages(req.files);
+        const images = await imageService.processItemImages(req.files, false, listingPhotoFolder(userId));
         itemData.images = images;
       } else if (itemData.images !== undefined) {
         itemData.images = toOwnListingPhotos(itemData.images, userId);
@@ -120,12 +120,6 @@ class ItemController {
       const { id } = req.params;
       const userId = req.user._id;
       const updateData = req.body;
-
-      // Process new images if uploaded
-      if (req.files && req.files.length > 0) {
-        const newImages = await imageService.processItemImages(req.files);
-        updateData.images = newImages;
-      }
 
       const item = await itemService.updateItem(id, userId, updateData);
 
