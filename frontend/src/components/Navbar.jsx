@@ -125,7 +125,7 @@ const Navbar = () => {
               {isAuthenticated ? (
                 <>
                   <Link
-                    to="/dashboard"
+                    to="/points"
                     className="shell-points-pill"
                     aria-label={`${points} points balance`}
                   >
@@ -289,6 +289,16 @@ const Navbar = () => {
                 {item.label}
               </NavLink>
             ))}
+            {isAuthenticated && (
+              <NavLink
+                to="/points"
+                className={({ isActive }) =>
+                  `shell-mobile-link${isActive ? ' is-active' : ''}`
+                }
+              >
+                Points history
+              </NavLink>
+            )}
             {isAuthenticated && user?.isAdmin && (
               <NavLink
                 to="/admin"

@@ -10,6 +10,7 @@ const swapService = require('./swapService');
 const ratingService = require('./ratingService');
 const { POINTS_TRANSACTION_TYPES, STARTER_POINTS } = require('../utils/constants');
 const { pickEditableProfileFields, toProfileUpdateError } = require('../utils/editableProfile');
+const { computePointsTotals } = require('../utils/pointsTotals');
 
 class AuthService {
   // Register new user and record starter points in a single rollback-safe flow
@@ -302,20 +303,8 @@ class AuthService {
         hasRated: ratedSwapIds.has(String(swapDoc._id))
       }));
 
-      let earnedPoints = 0;
-      let rawDebits = 0;
-      let refundedPoints = 0;
-      for (const tx of allTransactions) {
-        const amt = Math.max(0, Number(tx.amount) || 0);
-        if (['earned', 'received', 'bonus'].includes(tx.type)) {
-          earnedPoints += amt;
-        } else if (tx.type === 'refund') {
-          refundedPoints += amt;
-        } else if (['spent', 'sent', 'penalty', 'hold'].includes(tx.type)) {
-          rawDebits += amt;
-        }
-      }
-      const spentPoints = Math.max(0, rawDebits - refundedPoints);
+      // Same figures as the points history page, so the two never disagree.
+      const { earned: earnedPoints, spent: spentPoints } = await computePointsTotals(userId);
 
       return {
         user: user.toJSON(),

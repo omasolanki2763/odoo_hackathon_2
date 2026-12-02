@@ -73,6 +73,7 @@ const PointsPage = () => {
 
   return (
     <div className="points-page">
+      <div className="shell-inner">
       <nav className="points-breadcrumb" aria-label="Breadcrumb">
         <Link to="/" className="points-breadcrumb-link">Home</Link>
         <span aria-hidden="true">/</span>
@@ -196,6 +197,7 @@ const PointsPage = () => {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 };

@@ -19,9 +19,9 @@ export const TYPE_DETAILS = {
 // Filter tabs and the ledger types each one asks the server for.
 export const FILTERS = [
   { id: 'all', label: 'All', types: [] },
-  { id: 'earned', label: 'Earned', types: ['bonus', 'earned', 'received', 'refund'] },
+  { id: 'earned', label: 'Earned', types: ['bonus', 'earned', 'received'] },
   { id: 'spent', label: 'Spent', types: ['spent', 'sent', 'penalty'] },
-  { id: 'held', label: 'Held', types: ['hold'] }
+  { id: 'held', label: 'Held and returned', types: ['hold', 'refund'] }
 ];
 
 /**

@@ -1,33 +1,8 @@
 const User = require('../models/User');
 const PointsTransaction = require('../models/PointsTransaction');
-const Swap = require('../models/Swap');
 const { generatePagination } = require('../utils/helpers');
-const { PAGINATION, POINTS_TRANSACTION_TYPES, SWAP_STATUSES } = require('../utils/constants');
-
-// Ledger types that add to a balance (earned) and that take from it (spent).
-// Holds are neither: they are reported separately as heldNow while pending.
-const CREDIT_TYPES = [
-  POINTS_TRANSACTION_TYPES.EARNED,
-  POINTS_TRANSACTION_TYPES.RECEIVED,
-  POINTS_TRANSACTION_TYPES.BONUS,
-  POINTS_TRANSACTION_TYPES.REFUND
-];
-const DEBIT_TYPES = [
-  POINTS_TRANSACTION_TYPES.SPENT,
-  POINTS_TRANSACTION_TYPES.SENT,
-  POINTS_TRANSACTION_TYPES.PENALTY
-];
-
-/**
- * Adds up the amounts of the ledger rows whose type is in `types`.
- * @param {{type: string, amount: number}[]} rows ledger rows
- * @param {string[]} types the transaction types to include
- * @returns {number} the total amount
- */
-const sumByType = (rows, types) =>
-  rows
-    .filter((row) => types.includes(row.type))
-    .reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+const { PAGINATION } = require('../utils/constants');
+const { computePointsTotals } = require('../utils/pointsTotals');
 
 class PointsService {
   // Add points to user
@@ -197,7 +172,7 @@ class PointsService {
       listQuery.type = { $in: types };
     }
 
-    const [rows, total, user, lifetimeRows, pendingHolds] = await Promise.all([
+    const [rows, total, user, lifetimeTotals] = await Promise.all([
       PointsTransaction.find(listQuery)
         // _id breaks ties so rows written in the same millisecond keep a stable order.
         .sort({ createdAt: -1, _id: -1 })
@@ -208,17 +183,10 @@ class PointsService {
         .lean(),
       PointsTransaction.countDocuments(listQuery),
       User.findById(userId).select('points').lean(),
-      PointsTransaction.find({ userId }).select('type amount').lean(),
-      // Points are "held" only while the request that holds them is still pending.
-      Swap.find({ requesterId: userId, status: SWAP_STATUSES.PENDING }).select('pointsOffered').lean()
+      computePointsTotals(userId)
     ]);
 
-    const totals = {
-      balance: user ? user.points : 0,
-      earned: sumByType(lifetimeRows, CREDIT_TYPES),
-      spent: sumByType(lifetimeRows, DEBIT_TYPES),
-      heldNow: pendingHolds.reduce((sum, swap) => sum + (Number(swap.pointsOffered) || 0), 0)
-    };
+    const totals = { balance: user ? user.points : 0, ...lifetimeTotals };
 
     const entries = rows.map((row) => ({
       id: String(row._id),

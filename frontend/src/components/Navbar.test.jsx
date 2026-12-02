@@ -56,6 +56,16 @@ describe('Navbar', () => {
     expect(screen.queryAllByRole('link', { name: 'Sign in' })).toHaveLength(0);
   });
 
+  it('lets a signed-in member reach points history from the phone menu and the balance', () => {
+    signInAs({ username: 'clara_mends', points: 120 });
+
+    renderNavbar();
+
+    const phoneMenu = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    expect(within(phoneMenu).getByRole('link', { name: 'Points history' })).toHaveAttribute('href', '/points');
+    expect(screen.getByRole('link', { name: '120 points balance' })).toHaveAttribute('href', '/points');
+  });
+
   it('falls back to a zero balance when points are missing', () => {
     signInAs({ username: 'clara_mends' });
 
