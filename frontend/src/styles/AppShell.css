@@ -41,7 +41,7 @@
 /* Shared container aligned to 1440px design grid (1320px inner + 60px side gutters) */
 .shell-inner {
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--layout-max);
   margin: 0 auto;
   padding-left: 60px;
   padding-right: 60px;
@@ -479,7 +479,7 @@
 
 .app-shell-main-inner {
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--layout-max);
   margin: 0 auto;
   box-sizing: border-box;
   padding-bottom: var(--space-10);
