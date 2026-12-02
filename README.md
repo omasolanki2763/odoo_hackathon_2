@@ -1,339 +1,169 @@
-# ReWear - Sustainable Clothing Exchange Platform
+# ReWear
 
-A modern, full-stack web application that enables users to exchange clothing items through direct swaps or a point-based redemption system. Built with React, Node.js, Express, and MongoDB.
+ReWear is a community clothing exchange web application where members list garments from their wardrobe, propose direct item-for-item swaps or points redemptions, track points in a ledger, and rate completed exchanges, supported by admin moderation for listings, accounts, and condition mismatch reports.
 
-## 🏆 Odoo Hackathon Project
+## Live demo
 
-This project was developed for the **Odoo Hackathon** by Team 0818:
+Live demo link: coming soon
+
+## Screenshots
+
+### Home page (before and after redesign)
+
+| Desktop (1440px) - Before | Desktop (1440px) - After |
+| --- | --- |
+| ![Home page before redesign at 1440px](docs/screenshots/home-before-1440.png) | ![Home page after redesign at 1440px](docs/screenshots/home-after-1440.png) |
+
+| Mobile (390px) - Before | Mobile (390px) - After |
+| --- | --- |
+| ![Home page before redesign at 390px](docs/screenshots/home-before-390.png) | ![Home page after redesign at 390px](docs/screenshots/home-after-390.png) |
+
+### Application views (1440px, local `rewear_demo` data)
+
+| Browse catalogue | Item detail |
+| --- | --- |
+| ![Browse catalogue at 1440px](docs/screenshots/browse-1440.png) | ![Item detail page at 1440px](docs/screenshots/item-detail-1440.png) |
+
+| Swap detail | Points history |
+| --- | --- |
+| ![Swap detail page at 1440px](docs/screenshots/swap-detail-1440.png) | ![Points history page at 1440px](docs/screenshots/points-1440.png) |
+
+## How points work
+
+- **Welcome points**: Every newly registered member starts with `100` starter points recorded as a `bonus` entry in their points history. Uploading or listing a garment does not award points.
+- **Listing point values**: When a garment is created, the server sets its `pointsValue` from category (`tops`: 50, `bottoms`: 60, `shoes`: 70, `dresses`: 80, `outerwear`: 100, `accessories`: 30) multiplied by condition (`new`: 1.0, `like-new`: 0.9, `good`: 0.7, `fair`: 0.5, `worn`: 0.3), rounded to an integer.
+- **Holds on request**: Sending a points redemption request holds the garment's `pointsValue` from the requester's balance and reserves the garment. Sending a direct swap request holds any optional top-up points (between `0` and `wantedItem.pointsValue - offeredItem.pointsValue` when the offered garment is worth fewer points) and reserves both garments. Direct redemptions via `POST /api/swaps/redeem/direct` settle immediately.
+- **Accept, decline, cancel, and expiry**:
+  - **Accept**: The garment owner receives the held points (`received` transaction) and the involved garments are marked `swapped` or `redeemed`.
+  - **Decline or cancel**: If the owner declines or the requester cancels while pending, involved garments return to `available` and held points return to the requester (`refund` transaction).
+  - **Expiry**: Pending requests expire automatically after `3` days; expired requests return involved garments to `available` and refund held points to the requester.
+- **Mismatch refunds**: Within `7` days of swap completion, a garment receiver who rates the item match as `no` opens a mismatch report. If an admin resolves the report with a refund, points are recovered from the sender (up to their available balance) and credited back to the reporter.
+
+## Tech stack
+
+- **Frontend**: React 19, Vite 7, React Router 7, Axios, self-hosted `@fontsource` fonts (`Playfair Display`, `Inter`, `Barlow`, `IBM Plex Mono`)
+- **Backend**: Node.js 24 (`engines: 24.x`), Express 4, MongoDB with Mongoose 7
+- **Auth & validation**: JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, `express-validator`, `joi`
+- **Uploads & security middleware**: `multer` with optional Cloudinary storage, `helmet`, `cors`, `express-rate-limit`
+- **Testing & linting**: Jest 29, Supertest, `mongodb-memory-server`, Vitest 5, Testing Library, ESLint 9
+
+## Run locally
+
+### Prerequisites
+
+- Node.js 24 (`node -v` / `engines: 24.x`)
+- npm
+- Running local MongoDB server (`mongodb://localhost:27017`)
+- Optional: Cloudinary credentials for image uploads (in `development`, uploads fall back to a placeholder image URL when Cloudinary is not configured)
+
+### 1. Clone and install dependencies
+
+```bash
+git clone https://github.com/omasolanki2763/odoo_hackathon_2.git
+cd odoo_hackathon_2
+
+cd backend
+npm ci
+
+cd ../frontend
+npm ci
+```
+
+### 2. Configure backend environment variables
+
+Copy `backend/env.example` to `backend/.env`:
+
+```bash
+# macOS / Linux / Git Bash
+cd ../backend
+cp env.example .env
+```
+
+```powershell
+# PowerShell
+cd ..\backend
+Copy-Item env.example .env
+```
+
+Edit `backend/.env` and set:
+
+- `MONGODB_URI=mongodb://localhost:27017/rewear_demo`
+- `SEED_ADMIN_PASSWORD` to a private password of at least 12 characters (required by `npm run seed`)
+- `JWT_SECRET` to a random hex string (you can generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`)
+
+### 3. Seed sample data (`rewear_demo`)
+
+`npm run seed` erases existing documents before inserting sample records, so `seedGuard.js` refuses to run unless `MONGODB_URI` targets the `rewear_demo` database and `SEED_ADMIN_PASSWORD` is at least 12 characters.
+
+```bash
+cd backend
+npm run seed
+```
+
+Sample accounts created in `rewear_demo`:
+
+- Members (password printed by the script, `DemoSwap2026!`): `clara_mends@example.com`, `mia_rewears@example.com`, `noor_vintage@example.com`
+- Admin: `admin@example.com` (password from `SEED_ADMIN_PASSWORD`)
+
+### 4. Start backend and frontend development servers
+
+Start the backend API on `http://localhost:3001`:
+
+```bash
+cd backend
+npm run dev
+```
+
+In a second terminal, start the frontend Vite dev server on `http://localhost:5173` (which proxies `/api` to `http://127.0.0.1:3001`):
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open `http://localhost:5173` in a browser. The API health endpoint is `http://localhost:3001/api/health`.
+
+## Tests
+
+### Backend
+
+```bash
+cd backend
+npm test
+```
+
+- Runs Jest with `mongodb-memory-server` and Supertest (`16` test suites, `154` tests passed).
+
+### Frontend
+
+```bash
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+- `npm test`: runs Vitest + Testing Library (`11` test files, `54` tests passed).
+- `npm run lint`: runs ESLint (`0` errors).
+- `npm run build`: builds the Vite production bundle in `frontend/dist`.
+
+## Security notes
+
+- **Rate limits**: `express-rate-limit` enforces `apiLimiter` across API routes, `authLimiter` on `/api/auth/register` and `/api/auth/login`, and `uploadLimiter` on `/api/upload/single` and `/api/upload/multiple`.
+- **Allowlisted fields**: Listing writes (`pickCreatableItemFields` / `pickEditableItemFields`) and profile updates (`pickEditableProfileFields`) strip server-owned fields such as `pointsValue`, `status`, `isAdmin`, `points`, and `password`; member sub-routes enforce `auth` and `selfOrAdmin`.
+- **Server-set points**: Listing point values, redemption costs, swap top-up limits, atomic balance holds (`points: { $gte: holdAmount }`), and atomic direct redemptions are calculated and enforced on the server.
+- **Photo ownership**: Uploaded images are stored under per-user Cloudinary folders (`rewear/items/<userId>`) and validated by `toOwnListingPhotos` so listings can only attach URLs uploaded by the authenticated owner (or development placeholders outside production).
+- **JWT secret guard**: When `NODE_ENV=production`, startup refuses to run if `JWT_SECRET` is unset, shorter than 32 characters, or starts with `your-`; passwords are hashed with `bcryptjs`, and `helmet` + an origin allowlist (`FRONTEND_URL`) protect responses.
+
+## Photo credits
+
+Sample garment photography licenses and photo attributions are listed in [frontend/public/demo-photos/CREDITS.md](frontend/public/demo-photos/CREDITS.md).
+
+## Team 0818 - Odoo Hackathon 2024
 
 - **Om** - Full-stack development & project coordination
 - **Swayam** - Backend development & API design
 - **Darshan** - Frontend development & UI/UX
 - **Arth** - Database design & system architecture
 
-### 🎯 Project Vision
-ReWear aims to promote sustainable fashion by creating a community-driven platform where users can exchange clothing items, reducing textile waste and promoting circular fashion economy.
-
-## 🌟 Features
-
-### 🔐 User Management
-- **Authentication**: Secure JWT-based login/registration
-- **User Profiles**: Customizable profiles with points tracking
-- **Dashboard**: Personal item management and activity overview
-
-### 👕 Item Management
-- **Item Upload**: Multi-image upload with detailed item information
-- **Item Browsing**: Advanced search and filtering capabilities
-- **Item Details**: Comprehensive item pages with image galleries
-- **Status Tracking**: Pending, approved, available, swapped, redeemed
-
-### 🔄 Swap System
-- **Direct Swaps**: Item-to-item exchanges between users
-- **Point Redemption**: Use points to redeem items without immediate swaps
-- **Swap Requests**: Send and manage swap proposals
-- **Swap History**: Track all swap activities
-
-### 💰 Points System
-- **Earn Points**: Points for uploading items, completing swaps
-- **Spend Points**: Redeem items using accumulated points
-- **Transaction History**: Complete points activity tracking
-
-### 🛡️ Admin Features
-- **Item Moderation**: Approve/reject uploaded items
-- **User Management**: Suspend/ban users, view user statistics
-- **System Monitoring**: Dashboard with platform statistics
-- **Admin Actions**: Logged moderation activities
-
-### 📱 Modern UI/UX
-- **Responsive Design**: Works on desktop, tablet, and mobile
-- **Dark Theme**: Modern dark interface with blue accents
-- **Image Galleries**: Multi-image support with thumbnails
-- **Real-time Updates**: Live notifications and status updates
-
-## 🏗️ Architecture
-
-```
-ReWear/
-├── frontend/          # React application
-│   ├── src/
-│   │   ├── components/    # Reusable UI components
-│   │   ├── pages/         # Page components
-│   │   ├── utils/         # Utility functions
-│   │   └── api.js         # API client
-│   └── public/            # Static assets
-├── backend/           # Node.js/Express API
-│   ├── src/
-│   │   ├── controllers/   # Route handlers
-│   │   ├── models/        # MongoDB schemas
-│   │   ├── services/      # Business logic
-│   │   ├── middleware/    # Custom middleware
-│   │   ├── routes/        # API routes
-│   │   └── utils/         # Utility functions
-│   └── scripts/           # Database scripts
-└── README.md
-```
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Node.js (v16 or higher)
-- MongoDB (local or cloud)
-- npm or yarn
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd rewear
-   ```
-
-2. **Install backend dependencies**
-   ```bash
-   cd backend
-   npm install
-   ```
-
-3. **Install frontend dependencies**
-   ```bash
-   cd ../frontend
-   npm install
-   ```
-
-4. **Set up environment variables**
-   ```bash
-   cd ../backend
-   cp env.example .env
-   ```
-   
-   Edit `.env` with your configuration:
-   ```env
-   NODE_ENV=development
-   PORT=3001
-   MONGODB_URI=mongodb://localhost:27017/rewear
-   JWT_SECRET=your-super-secret-jwt-key
-   CLOUDINARY_CLOUD_NAME=your-cloud-name
-   CLOUDINARY_API_KEY=your-api-key
-   CLOUDINARY_API_SECRET=your-api-secret
-   FRONTEND_URL=http://localhost:5173
-   ```
-
-5. **Start the development servers**
-   ```bash
-   # Terminal 1 - Backend
-   cd backend
-   npm run dev
-   
-   # Terminal 2 - Frontend
-   cd frontend
-   npm run dev
-   ```
-
-6. **Access the application**
-   - Frontend: http://localhost:5173
-   - Backend API: http://localhost:3001
-
-## 📊 Database Setup
-
-### Seed Sample Data
-```bash
-cd backend
-node scripts/seedItems.js        # Add general sample items
-node scripts/addUserItems.js     # Add items to specific user
-```
-
-### Database Scripts
-- `scripts/seedItems.js` - Add sample items to the platform
-- `scripts/addUserItems.js` - Add items to a specific user account
-- `scripts/fixPlaceholderUrls.js` - Fix broken image URLs
-- `scripts/updateImages.js` - Update items with placeholder images
-
-## 🛠️ Development
-
-### Backend Development
-```bash
-cd backend
-npm run dev          # Start development server
-npm test             # Run tests
-npm run lint         # Lint code
-```
-
-### Frontend Development
-```bash
-cd frontend
-npm run dev          # Start development server
-npm run build        # Build for production
-npm run preview      # Preview production build
-```
-
-## 📚 API Documentation
-
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login user
-- `GET /api/auth/profile` - Get user profile
-- `GET /api/auth/dashboard` - Get user dashboard
-
-### Items
-- `GET /api/items` - Get all items (with filters)
-- `GET /api/items/featured` - Get featured items
-- `GET /api/items/:id` - Get item by ID
-- `POST /api/items` - Create new item
-- `PUT /api/items/:id` - Update item
-- `DELETE /api/items/:id` - Delete item
-
-### Swaps
-- `GET /api/swaps` - Get user's swaps
-- `GET /api/swaps/:id` - Get swap by ID
-- `POST /api/swaps` - Create swap request
-- `PUT /api/swaps/:id/accept` - Accept swap
-- `PUT /api/swaps/:id/reject` - Reject swap
-
-### Admin
-- `GET /api/admin/dashboard` - Admin dashboard stats
-- `GET /api/admin/items/pending` - Get pending items
-- `PUT /api/admin/items/:id/approve` - Approve item
-- `PUT /api/admin/items/:id/reject` - Reject item
-
-## 🎨 UI Components
-
-### Pages
-- **Landing Page**: Welcome screen with featured items
-- **Dashboard**: User's personal items and activity
-- **Items Page**: Browse all available items
-- **Item Detail**: Detailed view with swap/redeem options
-- **Add Item**: Upload new items with images
-- **Admin Panel**: Moderation and management tools
-- **Swap Detail**: View and manage swap requests
-
-### Key Features
-- **Image Galleries**: Multi-image support with thumbnails
-- **Responsive Grid**: Adaptive layouts for all screen sizes
-- **Modal Dialogs**: Swap requests and confirmations
-- **Status Indicators**: Visual status for items and swaps
-- **Points Display**: Real-time points balance
-
-## 🔧 Configuration
-
-### Environment Variables
-
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `NODE_ENV` | Environment mode | No |
-| `PORT` | Backend server port | No |
-| `MONGODB_URI` | MongoDB connection string | Yes |
-| `JWT_SECRET` | JWT signing secret | Yes |
-| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name | No* |
-| `CLOUDINARY_API_KEY` | Cloudinary API key | No* |
-| `CLOUDINARY_API_SECRET` | Cloudinary API secret | No* |
-| `FRONTEND_URL` | Frontend URL for CORS | No |
-
-*Cloudinary is optional - the app will use placeholder images if not configured
-
-### Database Collections
-- **Users**: User accounts and profiles
-- **Items**: Clothing items with details and images
-- **Swaps**: Swap requests and transactions
-- **Notifications**: User notifications
-- **PointsTransactions**: Points history
-- **AdminActions**: Admin activity logs
-
-## 🚀 Deployment
-
-### Backend Deployment
-1. Set up MongoDB database (MongoDB Atlas recommended)
-2. Configure environment variables
-3. Deploy to your preferred platform:
-   - **Railway**: Connect GitHub repo
-   - **Heroku**: Add MongoDB addon
-   - **Render**: Connect GitHub repo
-   - **DigitalOcean**: App Platform
-
-### Frontend Deployment
-1. Build the application: `npm run build`
-2. Deploy the `dist` folder to:
-   - **Vercel**: Connect GitHub repo
-   - **Netlify**: Drag and drop dist folder
-   - **GitHub Pages**: Deploy from GitHub Actions
-
-## 🧪 Testing
-
-### Backend Testing
-```bash
-cd backend
-npm test              # Run all tests
-npm run test:watch    # Run tests in watch mode
-npm run test:coverage # Run tests with coverage
-```
-
-### Frontend Testing
-```bash
-cd frontend
-npm test              # Run all tests
-npm run test:ui       # Run tests with UI
-```
-
-## 🔒 Security Features
-
-- **JWT Authentication**: Secure token-based authentication
-- **Password Hashing**: bcrypt for password security
-- **Rate Limiting**: Prevent abuse with request limits
-- **Input Validation**: Comprehensive input sanitization
-- **CORS Protection**: Configured for frontend-backend communication
-- **File Upload Security**: Image validation and size limits
-- **Admin Authorization**: Role-based access control
-
-## 📊 Monitoring & Logging
-
-- **Request Logging**: Morgan for HTTP request logging
-- **Error Handling**: Comprehensive error middleware
-- **Custom Logger**: Structured logging utility
-- **Health Checks**: API health monitoring endpoints
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Development Guidelines
-- Follow existing code style and conventions
-- Add tests for new features
-- Update documentation as needed
-- Ensure all tests pass before submitting
-
-## 📝 Project Status
-
-This is a hackathon project developed for the Odoo Hackathon 2024. The project is currently in development and not licensed for commercial use.
-
-## 🏆 Team 0818 - Odoo Hackathon 2024
-
-**Team Members:**
-- **Om** - Full-stack development & project coordination
-- **Swayam** - Backend development & API design  
-- **Darshan** - Frontend development & UI/UX
-- **Arth** - Database design & system architecture
-
-**Hackathon Details:**
-- **Event:** Odoo Hackathon 2024
-- **Project:** ReWear - Sustainable Clothing Exchange Platform
-- **Technology Stack:** React, Node.js, Express, MongoDB
-- **Duration:** 48-hour hackathon project
-
-## 🙏 Acknowledgments
-
-- **React** for the frontend framework
-- **Node.js & Express** for the backend API
-- **MongoDB** for the database
-- **Cloudinary** for image storage (optional)
-- **Vite** for fast development and building
-
-## 📞 Support
-
-For support, please open an issue in the GitHub repository or contact the development team.
-
----
-
-**ReWear** - Making sustainable fashion accessible through community-driven clothing exchange. 
+For backend-specific setup and API endpoint reference, see [backend/README.md](backend/README.md).
