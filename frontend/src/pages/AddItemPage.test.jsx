@@ -41,6 +41,12 @@ describe('AddItemPage', () => {
     });
   });
 
+  it('gives the photo picker a name that screen readers announce', () => {
+    renderAddItemPage();
+
+    expect(screen.getByLabelText('Garment photos')).toHaveAttribute('type', 'file');
+  });
+
   it('shows category-specific measurement fields only and prevents disallowed fields on category switch', async () => {
     const user = userEvent.setup();
     renderAddItemPage();

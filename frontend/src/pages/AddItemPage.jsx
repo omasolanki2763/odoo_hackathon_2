@@ -543,6 +543,8 @@ const AddItemPage = () => {
                   <input
                     ref={fileInputRef}
                     id="add-item-photos"
+                    // The visible "Choose photos" button opens this hidden input, so it needs its own name.
+                    aria-label="Garment photos"
                     type="file"
                     accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                     multiple
