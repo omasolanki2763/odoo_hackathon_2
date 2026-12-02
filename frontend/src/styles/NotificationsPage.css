@@ -136,7 +136,8 @@ button:focus-visible,
 .notifications-mark-all-link:focus-visible,
 .notifications-tab:focus-visible,
 .notifications-alert-btn:focus-visible,
-.notification-read-btn:focus-visible {
+.notification-read-btn:focus-visible,
+.notifications-load-more-btn:focus-visible {
   outline: 2px solid var(--color-clay) !important;
   outline-offset: 2px !important;
 }
@@ -356,6 +357,44 @@ button:focus-visible,
   max-width: 360px;
   margin: 0;
   line-height: var(--line-height-normal);
+}
+
+/* Pagination: Load more */
+.notifications-load-more-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.notifications-load-more-status {
+  font-family: var(--font-label);
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+
+.notifications-load-more-btn {
+  background: var(--color-card, #ffffff);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-none);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  padding: var(--space-2) var(--space-6);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.notifications-load-more-btn:hover:not(:disabled) {
+  border-color: var(--color-ink);
+  background: var(--color-paper);
+}
+
+.notifications-load-more-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Quiet note at bottom */

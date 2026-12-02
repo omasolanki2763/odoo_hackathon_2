@@ -194,4 +194,83 @@ describe('NotificationsPage', () => {
     expect(alert).toHaveTextContent(/Unable to load notifications/i);
     expect(within(alert).getByRole('button', { name: /retry/i })).toBeInTheDocument();
   });
+
+  it('shows server counts past 50 items and appends page 2 when clicking Load more', async () => {
+    const user = userEvent.setup();
+    const all55 = Array.from({ length: 55 }, (_, idx) => ({
+      _id: `notif_bulk_${idx + 1}`,
+      type: idx % 2 === 0 ? 'swap_request' : 'points_received',
+      title: `Update ${idx + 1}`,
+      message: `Notification item #${idx + 1}`,
+      isRead: false,
+      data: idx % 2 === 0 ? { swapId: `swap_${idx + 1}` } : { points: 10 },
+      createdAt: new Date(Date.now() - idx * 60 * 1000).toISOString()
+    }));
+
+    const fetchMock = vi.fn((url) => {
+      const urlStr = String(url);
+
+      if (urlStr.includes('/api/notifications/unread/count')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ success: true, data: { unreadCount: 55 } })
+        });
+      }
+
+      if (urlStr.includes('/api/notifications')) {
+        const parsed = new URL(urlStr, 'http://localhost');
+        const page = Number(parsed.searchParams.get('page') || '1');
+        const limit = Number(parsed.searchParams.get('limit') || '50');
+        const start = (page - 1) * limit;
+        const slice = all55.slice(start, start + limit);
+        const totalPages = Math.ceil(all55.length / limit);
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              success: true,
+              data: slice,
+              pagination: {
+                currentPage: page,
+                totalPages,
+                totalItems: all55.length,
+                itemsPerPage: limit,
+                hasNextPage: page < totalPages,
+                hasPrevPage: page > 1,
+                nextPage: page < totalPages ? page + 1 : null,
+                prevPage: page > 1 ? page - 1 : null
+              }
+            })
+        });
+      }
+
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ success: true })
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('Notification item #1')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(50);
+    expect(screen.queryByText('Notification item #55')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /all/i })).toHaveTextContent('All (55)');
+    expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('Unread (55)');
+
+    const loadMoreBtn = screen.getByRole('button', { name: /load more/i });
+    await user.click(loadMoreBtn);
+
+    expect(await screen.findByText('Notification item #55')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(55);
+    expect(screen.getByText('Notification item #1')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /all/i })).toHaveTextContent('All (55)');
+    expect(screen.getByRole('tab', { name: /unread/i })).toHaveTextContent('Unread (55)');
+    expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([calledUrl]) => String(calledUrl).includes('page=2'))
+    ).toBe(true);
+  });
 });
