@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import api from '../api';
 import PointsPage from './PointsPage';
-import { formatSignedAmount } from '../utils/pointsDisplay';
+import { formatSignedAmount, describeEntry } from '../utils/pointsDisplay';
 
 vi.mock('../api', () => ({ default: { get: vi.fn() } }));
 
@@ -35,6 +35,22 @@ describe('formatSignedAmount', () => {
     expect(formatSignedAmount('refund', 20)).toEqual({ text: '+ 20', direction: 'credit' });
     expect(formatSignedAmount('spent', 15)).toEqual({ text: '- 15', direction: 'debit' });
     expect(formatSignedAmount('hold', 50)).toEqual({ text: '- 50', direction: 'hold' });
+  });
+});
+
+describe('describeEntry', () => {
+  const hold = (status) => ({ type: 'hold', amount: 45, relatedSwap: status ? { id: 's1', status } : null });
+
+  it('names a hold by what happened to its request', () => {
+    expect(describeEntry(hold('pending'))).toMatchObject({ label: 'Held', direction: 'hold', text: '- 45' });
+    expect(describeEntry(hold('accepted'))).toMatchObject({ label: 'Spent', direction: 'debit', text: '- 45' });
+    expect(describeEntry(hold('completed'))).toMatchObject({ label: 'Spent', direction: 'debit' });
+    expect(describeEntry(hold('rejected'))).toMatchObject({ label: 'Held, then returned', direction: 'hold' });
+    expect(describeEntry(hold('expired'))).toMatchObject({ label: 'Held, then returned' });
+  });
+
+  it('keeps the plain label for other rows', () => {
+    expect(describeEntry({ type: 'bonus', amount: 100, relatedSwap: null })).toMatchObject({ label: 'Bonus', direction: 'credit', text: '+ 100' });
   });
 });
 

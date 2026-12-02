@@ -38,3 +38,26 @@ export const formatSignedAmount = (type, amount) => {
   return { text: `${sign} ${Math.abs(Number(amount) || 0)}`, direction };
 };
 
+// Request states after which held points count as spent (same rule as the server).
+const SETTLED_SWAP_STATUSES = ['accepted', 'completed'];
+
+/**
+ * Describes one ledger row for display. A hold is named by what happened to
+ * its request: still held, spent once accepted, or returned otherwise.
+ *
+ * @param {{type: string, amount: number, relatedSwap: ?{status: string}}} entry ledger row
+ * @returns {{label: string, direction: string, text: string}} badge label, colour group and signed amount
+ */
+export const describeEntry = (entry) => {
+  const signed = formatSignedAmount(entry.type, entry.amount);
+  const label = TYPE_DETAILS[entry.type]?.label || entry.type;
+  const swapStatus = entry.relatedSwap?.status;
+
+  if (entry.type !== 'hold' || !swapStatus || swapStatus === 'pending') {
+    return { ...signed, label };
+  }
+  if (SETTLED_SWAP_STATUSES.includes(swapStatus)) {
+    return { ...signed, label: 'Spent', direction: 'debit' };
+  }
+  return { ...signed, label: 'Held, then returned' };
+};

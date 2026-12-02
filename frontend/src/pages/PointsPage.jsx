@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
-import { FILTERS, TYPE_DETAILS, formatSignedAmount } from '../utils/pointsDisplay';
+import { FILTERS, describeEntry } from '../utils/pointsDisplay';
 import '../styles/PointsPage.css';
 
 const PAGE_SIZE = 20;
@@ -160,13 +160,13 @@ const PointsPage = () => {
             </thead>
             <tbody>
               {entries.map((entry) => {
-                const signed = formatSignedAmount(entry.type, entry.amount);
+                const signed = describeEntry(entry);
                 return (
                   <tr key={entry.id}>
                     <td data-label="Date" className="points-date font-number">{formatDate(entry.createdAt)}</td>
                     <td data-label="What happened">
                       <span className={`points-badge points-badge-${signed.direction}`}>
-                        {TYPE_DETAILS[entry.type]?.label || entry.type}
+                        {signed.label}
                       </span>
                       <span className="points-description">{entry.description}</span>
                       {entry.relatedSwap && (
