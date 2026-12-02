@@ -218,3 +218,65 @@ describe('DELETE /api/auth/account', () => {
     expect(res.status).toBe(201);
   });
 });
+
+describe('a deleted account stays deleted', () => {
+  test.each(['activate', 'suspend', 'ban'])('an admin cannot %s it', async (action) => {
+    const member = await createMember();
+    const admin = await User.create({
+      username: `settings_admin_${action}`, email: `settings_admin_${action}@rewear.community`, password: PASSWORD, isAdmin: true
+    });
+    await deleteAccount(member.token, { password: PASSWORD });
+
+    const res = await request(app).put(`/api/admin/users/${member.user._id}/${action}`)
+      .set('Authorization', `Bearer ${generateToken(admin._id)}`).send({ reason: 'test' });
+
+    expect(res.status).toBe(409);
+    expect((await User.findById(member.user._id)).status).toBe('deleted');
+    // The old login must stay dead.
+    const profile = await request(app).get('/api/auth/profile').set('Authorization', `Bearer ${member.token}`);
+    expect(profile.status).toBe(401);
+  });
+});
+
+describe('requests that race an account deletion', () => {
+  test('nobody can request an item whose owner deleted their account', async () => {
+    const owner = await createMember();
+    const requester = await createMember();
+    const item = await createItem(owner.user._id);
+    // Simulates the gap: the listing is still visible but its owner is gone.
+    await User.updateOne({ _id: owner.user._id }, { status: 'deleted' });
+    await User.updateOne({ _id: requester.user._id }, { points: 100 });
+
+    const res = await request(app).post('/api/swaps').set('Authorization', `Bearer ${requester.token}`)
+      .send({ itemId: item._id, type: 'redeem' });
+
+    expect(res.status).toBe(400);
+    expect((await Item.findById(item._id)).status).toBe('available');
+  });
+
+  test('a request that lands during deletion is declined and its points returned', async () => {
+    const owner = await createMember();
+    const requester = await createMember();
+    await User.updateOne({ _id: requester.user._id }, { points: 100 });
+    const item = await createItem(owner.user._id, { pointsValue: 45 });
+    const realDeleteMany = Item.deleteMany.bind(Item);
+    const spy = jest.spyOn(Item, 'deleteMany').mockImplementationOnce(async (...args) => {
+      // Another member's request lands after the open-swap check.
+      await Item.updateOne({ _id: item._id }, { status: 'reserved' });
+      await User.updateOne({ _id: requester.user._id }, { $inc: { points: -45 } });
+      await Swap.create({
+        requesterId: requester.user._id, itemOwnerId: owner.user._id, itemId: item._id,
+        type: 'redeem', pointsOffered: 45, status: 'pending', expiresAt: new Date(Date.now() + TWO_DAYS_MS)
+      });
+      return realDeleteMany(...args);
+    });
+
+    const res = await deleteAccount(owner.token, { password: PASSWORD });
+    spy.mockRestore();
+
+    expect(res.status).toBe(200);
+    const swap = await Swap.findOne({ itemId: item._id });
+    expect(swap.status).toBe('rejected');
+    expect((await User.findById(requester.user._id)).points).toBe(100);
+  });
+});

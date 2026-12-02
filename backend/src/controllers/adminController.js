@@ -15,6 +15,22 @@ const handleAdminError = (res, error) => {
   return errorResponse(res, message, statusCode);
 };
 
+const DELETED_STATUS = 'deleted';
+
+/**
+ * Answers when a status change matched no user: 404 if there is no such user,
+ * 409 if the account was deleted by its owner (that cannot be undone).
+ * @param {object} res Express response
+ * @param {string} id the user the admin acted on
+ * @returns {Promise<object>} the sent response
+ */
+const answerUnchangeableUser = async (res, id) => {
+  const isPresent = await User.exists({ _id: id });
+  return isPresent
+    ? errorResponse(res, 'This account was deleted by its owner and cannot be changed', 409)
+    : notFoundResponse(res, 'User not found');
+};
+
 class AdminController {
   // Get admin dashboard stats
   async getDashboard(req, res) {
@@ -337,11 +353,14 @@ class AdminController {
         return errorResponse(res, 'Admin accounts cannot be suspended', 400);
       }
 
-      const user = await User.findByIdAndUpdate(
-        id,
+      const user = await User.findOneAndUpdate(
+        { _id: id, status: { $ne: DELETED_STATUS } },
         { status: 'suspended' },
         { new: true }
       ).select('-password');
+      if (!user) {
+        return await answerUnchangeableUser(res, id);
+      }
 
       // Log admin action
       await AdminAction.create({
@@ -369,14 +388,13 @@ class AdminController {
       const adminId = req.user._id;
       const { reason } = req.body;
 
-      const user = await User.findByIdAndUpdate(
-        id,
+      const user = await User.findOneAndUpdate(
+        { _id: id, status: { $ne: DELETED_STATUS } },
         { status: 'active' },
         { new: true }
       ).select('-password');
-
       if (!user) {
-        return notFoundResponse(res, 'User not found');
+        return await answerUnchangeableUser(res, id);
       }
 
       // Log admin action
@@ -414,11 +432,14 @@ class AdminController {
         return errorResponse(res, 'Admin accounts cannot be banned', 400);
       }
 
-      const user = await User.findByIdAndUpdate(
-        id,
+      const user = await User.findOneAndUpdate(
+        { _id: id, status: { $ne: DELETED_STATUS } },
         { status: 'banned' },
         { new: true }
       ).select('-password');
+      if (!user) {
+        return await answerUnchangeableUser(res, id);
+      }
 
       // Log admin action
       await AdminAction.create({

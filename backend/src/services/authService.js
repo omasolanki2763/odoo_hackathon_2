@@ -249,17 +249,30 @@ class AuthService {
       throw clientError('Password is incorrect', STATUS_CODES.BAD_REQUEST);
     }
 
+    // 1. Claim the account first. From here its logins fail and nobody can
+    //    send it a new request, so the check below cannot go stale.
+    const claimed = await User.findOneAndUpdate(
+      { _id: user._id, status: user.status },
+      { $set: { status: DELETED_STATUS } }
+    );
+    if (!claimed) {
+      throw clientError('Your account changed while deleting. Please try again.', STATUS_CODES.CONFLICT);
+    }
+
     const hasOpenSwap = await Swap.exists({
       status: { $in: OPEN_SWAP_STATUSES },
       $or: [{ requesterId: user._id }, { itemOwnerId: user._id }]
     });
     if (hasOpenSwap) {
+      // Give the account back exactly as it was.
+      await User.updateOne({ _id: user._id }, { $set: { status: user.status } });
       throw clientError(
         'Finish or cancel your open swaps before deleting your account.',
         STATUS_CODES.CONFLICT
       );
     }
 
+    // 2. Remove what was never exchanged, and scrub personal data.
     await Promise.all([
       Item.deleteMany({ userId: user._id, status: { $in: REMOVABLE_ITEM_STATUSES } }),
       Notification.deleteMany({ userId: user._id })
@@ -277,7 +290,32 @@ class AuthService {
     user.status = DELETED_STATUS;
     await user.save();
 
+    // 3. A request that was already on its way when the account was claimed
+    //    is declined, which returns the requester's held points.
+    await this.declineRequestsLeftBehind(user._id);
+
     return { message: 'Your account has been deleted' };
+  }
+
+  /**
+   * Closes pending requests involving a deleted member: declined when they own
+   * the item, cancelled when they asked. Either way held points go back.
+   * @param {object} userId the deleted member
+   * @returns {Promise<void>}
+   */
+  async declineRequestsLeftBehind(userId) {
+    const leftBehind = await Swap.find({
+      status: SWAP_STATUSES.PENDING,
+      $or: [{ requesterId: userId }, { itemOwnerId: userId }]
+    }).select('itemOwnerId');
+
+    for (const swap of leftBehind) {
+      if (String(swap.itemOwnerId) === String(userId)) {
+        await swapService.rejectSwap(swap._id, userId, 'This member deleted their account');
+      } else {
+        await swapService.cancelSwap(swap._id, userId);
+      }
+    }
   }
 
   // Get user dashboard data (strictly scoped to caller)

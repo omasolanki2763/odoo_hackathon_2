@@ -249,6 +249,12 @@ class SwapService {
       throw createServiceError('Cannot swap your own item', 400);
     }
 
+    // A listing can outlive its owner for a moment while their account is being deleted.
+    const owner = await User.findById(item.userId).select('status');
+    if (!owner || owner.status !== 'active') {
+      throw createServiceError('This member is no longer taking requests', 400);
+    }
+
     const existingSwap = await Swap.findOne({
       requesterId,
       itemId,
@@ -659,6 +665,12 @@ class SwapService {
 
     if (String(item.userId) === String(requesterId)) {
       throw createServiceError('Cannot redeem your own item', 400);
+    }
+
+    // A listing can outlive its owner for a moment while their account is being deleted.
+    const owner = await User.findById(item.userId).select('status');
+    if (!owner || owner.status !== 'active') {
+      throw createServiceError('This member is no longer taking requests', 400);
     }
 
     const cost = item.pointsValue;
