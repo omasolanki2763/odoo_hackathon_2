@@ -249,6 +249,13 @@ class SwapService {
       throw createServiceError('Cannot swap your own item', 400);
     }
 
+    // The auth check ran when the request arrived; the account may have been
+    // deleted since, while this request was still on its way.
+    const requester = await User.findById(requesterId).select('status');
+    if (!requester || requester.status !== 'active') {
+      throw createServiceError('Your account is not active', 400);
+    }
+
     // A listing can outlive its owner for a moment while their account is being deleted.
     const owner = await User.findById(item.userId).select('status');
     if (!owner || owner.status !== 'active') {
@@ -665,6 +672,13 @@ class SwapService {
 
     if (String(item.userId) === String(requesterId)) {
       throw createServiceError('Cannot redeem your own item', 400);
+    }
+
+    // The auth check ran when the request arrived; the account may have been
+    // deleted since, while this request was still on its way.
+    const requester = await User.findById(requesterId).select('status');
+    if (!requester || requester.status !== 'active') {
+      throw createServiceError('Your account is not active', 400);
     }
 
     // A listing can outlive its owner for a moment while their account is being deleted.

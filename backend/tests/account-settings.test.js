@@ -278,6 +278,8 @@ describe('requests that race an account deletion', () => {
     const swap = await Swap.findOne({ itemId: item._id });
     expect(swap.status).toBe('rejected');
     expect((await User.findById(requester.user._id)).points).toBe(100);
+    // The declined request must not put the deleted member's item back on sale.
+    expect(await Item.findById(item._id)).toBeNull();
   });
 });
 
@@ -331,5 +333,54 @@ describe('shared demo accounts', () => {
     await request(app).put('/api/auth/profile').set('Authorization', `Bearer ${member.token}`).send({ isDemo: true });
 
     expect((await User.findById(member.user._id)).isDemo).toBe(false);
+  });
+});
+
+describe('loose ends after deletion', () => {
+  test('the old login no longer passes /api/auth/verify', async () => {
+    const member = await createMember();
+    await deleteAccount(member.token, { password: PASSWORD });
+
+    const res = await request(app).get('/api/auth/verify').set('Authorization', `Bearer ${member.token}`);
+
+    expect(res.status).toBe(401);
+  });
+
+  test('the del_ prefix is reserved, so no member can pose as a deleted account', async () => {
+    const register = await request(app).post('/api/auth/register').send({
+      username: 'del_imposter', email: 'imposter@rewear.community', password: PASSWORD, confirmPassword: PASSWORD
+    });
+    const member = await createMember();
+    const rename = await request(app).put('/api/auth/profile').set('Authorization', `Bearer ${member.token}`)
+      .send({ username: 'del_imposter' });
+
+    expect(register.status).toBe(400);
+    expect(rename.status).toBe(400);
+  });
+
+  test('an admin cannot edit the profile of a deleted account', async () => {
+    const member = await createMember();
+    const admin = await User.create({
+      username: 'settings_admin_edit', email: 'settings_admin_edit@rewear.community', password: PASSWORD, isAdmin: true
+    });
+    await deleteAccount(member.token, { password: PASSWORD });
+
+    const res = await request(app).put(`/api/users/${member.user._id}`)
+      .set('Authorization', `Bearer ${generateToken(admin._id)}`).send({ profile: { bio: 'Back again' } });
+
+    expect(res.status).toBe(409);
+    expect((await User.findById(member.user._id)).profile.bio).toBeFalsy();
+  });
+
+  test('a member who is no longer active cannot send a request', async () => {
+    const swapService = require('../src/services/swapService');
+    const owner = await createMember();
+    const requester = await createMember();
+    const item = await createItem(owner.user._id, { pointsValue: 45 });
+    await User.updateOne({ _id: requester.user._id }, { points: 100, status: 'deleted' });
+
+    await expect(swapService.createSwap(requester.user._id, { itemId: item._id, type: 'redeem' }))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect((await Item.findById(item._id)).status).toBe('available');
   });
 });

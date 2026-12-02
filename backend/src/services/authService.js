@@ -35,6 +35,8 @@ const REMOVABLE_ITEM_STATUSES = [
   ITEM_STATUSES.AVAILABLE
 ];
 const DELETED_STATUS = 'deleted';
+// Decline-then-remove passes during deletion (see deleteAccount).
+const CLEANUP_ROUNDS = 2;
 // 32 random bytes = a password nobody knows, so the old account can never sign in.
 const UNUSABLE_PASSWORD_BYTES = 32;
 
@@ -272,11 +274,18 @@ class AuthService {
       );
     }
 
-    // 2. Remove what was never exchanged, and scrub personal data.
-    await Promise.all([
-      Item.deleteMany({ userId: user._id, status: { $in: REMOVABLE_ITEM_STATUSES } }),
-      Notification.deleteMany({ userId: user._id })
-    ]);
+    // 2. Decline any request that was already on its way when the account was
+    //    claimed, then remove the listings that never changed hands. Declining
+    //    frees a reserved item, so removal must come after it. Two rounds,
+    //    because a request already past its checks can still reserve an item
+    //    during the first removal; after the claim no new request can start.
+    for (let round = 0; round < CLEANUP_ROUNDS; round += 1) {
+      await this.declineRequestsLeftBehind(user._id);
+      await Item.deleteMany({ userId: user._id, status: { $in: REMOVABLE_ITEM_STATUSES } });
+    }
+
+    // 3. Scrub personal data.
+    await Notification.deleteMany({ userId: user._id });
 
     const idText = String(user._id);
     // "del_" + 24 hex characters: unique, and still matches the username rules.
@@ -289,10 +298,6 @@ class AuthService {
     user.password = crypto.randomBytes(UNUSABLE_PASSWORD_BYTES).toString('hex');
     user.status = DELETED_STATUS;
     await user.save();
-
-    // 3. A request that was already on its way when the account was claimed
-    //    is declined, which returns the requester's held points.
-    await this.declineRequestsLeftBehind(user._id);
 
     return { message: 'Your account has been deleted' };
   }
@@ -478,6 +483,10 @@ class AuthService {
       const user = await User.findById(decoded.userId).select('-password');
       if (!user) {
         throw new Error('User not found');
+      }
+      // Same rule as the auth middleware: only active accounts hold a valid login.
+      if (user.status !== 'active') {
+        throw new Error('Account is not active');
       }
 
       return user.toJSON();

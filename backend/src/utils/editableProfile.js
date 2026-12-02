@@ -75,7 +75,8 @@ const demoAccountError = () => Object.assign(new Error(DEMO_ACCOUNT_MESSAGE), { 
  * @throws 403 for a demo rename, 404 when there is no such user
  */
 const applyProfileUpdate = async (User, userId, update) => {
-  const filter = { _id: userId };
+  // A deleted account holds no personal data and stays that way.
+  const filter = { _id: userId, status: { $ne: 'deleted' } };
   if (update.username !== undefined) {
     // Checked inside the same write, so the flag cannot change in between.
     filter.isDemo = { $ne: true };
@@ -83,8 +84,14 @@ const applyProfileUpdate = async (User, userId, update) => {
   const user = await User.findOneAndUpdate(filter, { $set: update }, { new: true, runValidators: true });
   if (user) return user;
 
-  const isPresent = await User.exists({ _id: userId });
-  throw isPresent ? demoAccountError() : Object.assign(new Error('User not found'), { statusCode: 404 });
+  const existing = await User.findById(userId).select('status isDemo').lean();
+  if (!existing) {
+    throw Object.assign(new Error('User not found'), { statusCode: 404 });
+  }
+  if (existing.status === 'deleted') {
+    throw Object.assign(new Error('This account was deleted and cannot be changed'), { statusCode: 409 });
+  }
+  throw demoAccountError();
 };
 
 module.exports = {
