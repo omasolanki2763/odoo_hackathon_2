@@ -151,7 +151,7 @@ describe('GET /api/users/me/points', () => {
       },
       new Date(base + 1000)
     );
-    await seedTransaction(
+    const strangerBonus = await seedTransaction(
       {
         userId: stranger.user._id,
         type: 'bonus',
@@ -183,7 +183,7 @@ describe('GET /api/users/me/points', () => {
     const { entries, totals } = res.body.data;
     const ids = entries.map((entry) => entry.id);
     expect(ids).toEqual([fee._id.toString(), received._id.toString(), welcome._id.toString()]);
-    expect(ids).not.toContain(stranger.user._id.toString());
+    expect(ids).not.toContain(strangerBonus._id.toString());
 
     const receivedEntry = entries.find((entry) => entry.id === received._id.toString());
     expect(receivedEntry).toMatchObject({
@@ -254,58 +254,56 @@ describe('GET /api/users/me/points', () => {
     expect(seen.size).toBe(4);
   });
 
-  test('computes lifetime totals and counts only pending holds', async () => {
-    const member = await createTestUser({ points: 145 });
+  test('computes lifetime totals from what happened to each request', async () => {
+    // Ledger: 100 welcome + 60 received; 50 held by a pending request; 30 held
+    // by an accepted one; 25 held then returned by a declined one; 15 fee.
+    // Balance 160 - 50 - 30 - 15 = 65 = earned 160 - spent 45 - held 50.
+    const member = await createTestUser({ points: 65 });
     const owner = await createTestUser({ points: 0 });
+    const pending = await seedSwap(member.user, owner.user, 'pending', 50);
+    const accepted = await seedSwap(member.user, owner.user, 'accepted', 30);
+    const declined = await seedSwap(member.user, owner.user, 'rejected', 25);
 
     const base = Date.now();
-    await seedTransaction(
-      { userId: member.user._id, type: 'bonus', amount: 100, balance: 100, description: 'Welcome points' },
-      new Date(base)
-    );
-    await seedTransaction(
-      { userId: member.user._id, type: 'received', amount: 60, balance: 160, description: 'Item redeemed' },
-      new Date(base + 1000)
-    );
-    await seedTransaction(
-      { userId: member.user._id, type: 'hold', amount: 50, balance: 110, description: 'Points held for redemption' },
-      new Date(base + 2000)
-    );
-    await seedTransaction(
-      { userId: member.user._id, type: 'refund', amount: 20, balance: 130, description: 'Refund for declined swap request' },
-      new Date(base + 3000)
-    );
-    await seedTransaction(
-      { userId: member.user._id, type: 'spent', amount: 15, balance: 115, description: 'Swap request fee' },
-      new Date(base + 4000)
-    );
-
-    await seedSwap(member.user, owner.user, 'pending', 50);
-    await seedSwap(member.user, owner.user, 'accepted', 30);
-    await seedSwap(member.user, owner.user, 'rejected', 25);
+    const rows = [
+      { type: 'bonus', amount: 100, balance: 100, description: 'Welcome points' },
+      { type: 'received', amount: 60, balance: 160, description: 'Item redeemed' },
+      { type: 'hold', amount: 50, balance: 110, description: 'Points held for redemption', relatedSwapId: pending._id },
+      { type: 'hold', amount: 30, balance: 80, description: 'Points held for swap top-up', relatedSwapId: accepted._id },
+      { type: 'hold', amount: 25, balance: 55, description: 'Points held for redemption', relatedSwapId: declined._id },
+      { type: 'refund', amount: 25, balance: 80, description: 'Refund for declined swap request', relatedSwapId: declined._id },
+      { type: 'spent', amount: 15, balance: 65, description: 'Swap request fee' }
+    ];
+    for (const [index, row] of rows.entries()) {
+      await seedTransaction({ userId: member.user._id, ...row }, new Date(base + index * 1000));
+    }
 
     const res = await request(app)
       .get('/api/users/me/points')
       .set('Authorization', `Bearer ${member.token}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.data.totals).toEqual({
-      balance: 145,
-      earned: 180,
-      spent: 15,
-      heldNow: 50
-    });
+    expect(res.body.data.totals).toEqual({ balance: 65, earned: 160, spent: 45, heldNow: 50 });
   });
 
   test('filters by comma-separated transaction types while keeping lifetime totals', async () => {
-    const member = await createTestUser({ points: 145 });
+    const member = await createTestUser({ points: 35 });
+    const owner = await createTestUser({ points: 0 });
+    const pending = await seedSwap(member.user, owner.user, 'pending', 50);
     const base = Date.now();
     await seedTransaction(
       { userId: member.user._id, type: 'bonus', amount: 100, balance: 100, description: 'Welcome points' },
       new Date(base)
     );
     await seedTransaction(
-      { userId: member.user._id, type: 'hold', amount: 50, balance: 50, description: 'Points held for redemption' },
+      {
+        userId: member.user._id,
+        type: 'hold',
+        amount: 50,
+        balance: 50,
+        description: 'Points held for redemption',
+        relatedSwapId: pending._id
+      },
       new Date(base + 1000)
     );
     await seedTransaction(
@@ -319,12 +317,7 @@ describe('GET /api/users/me/points', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.entries.map((entry) => entry.type)).toEqual(['spent', 'hold']);
-    expect(res.body.data.totals).toEqual({
-      balance: 145,
-      earned: 100,
-      spent: 15,
-      heldNow: 0
-    });
+    expect(res.body.data.totals).toEqual({ balance: 35, earned: 100, spent: 15, heldNow: 50 });
   });
 
   test('rejects unknown keys and malformed query values', async () => {
