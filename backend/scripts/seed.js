@@ -258,6 +258,7 @@ async function runSeed({ adminPassword, memberPassword = DEMO_MEMBER_PASSWORD } 
         bio: member.bio
       }
     });
+    await User.updateOne({ _id: registered.user._id }, { $set: { isDemo: true } });
     usersByUsername[member.username] = updated;
   }
 

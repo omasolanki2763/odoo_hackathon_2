@@ -7,7 +7,7 @@ const ratingService = require('../services/ratingService');
 const pointsService = require('../services/pointsService');
 const { successResponse, errorResponse, notFoundResponse, forbiddenResponse, paginatedResponse } = require('../utils/response');
 const { generatePagination } = require('../utils/helpers');
-const { pickEditableProfileFields, toProfileUpdateError } = require('../utils/editableProfile');
+const { pickEditableProfileFields, toProfileUpdateError, applyProfileUpdate } = require('../utils/editableProfile');
 const { MESSAGES } = require('../utils/constants');
 
 
@@ -133,15 +133,7 @@ class UserController {
       // the body is ignored rather than saved.
       const updateData = pickEditableProfileFields(req.body);
 
-      const user = await User.findByIdAndUpdate(
-        id,
-        { $set: updateData },
-        { new: true, runValidators: true }
-      ).select('-password');
-
-      if (!user) {
-        return notFoundResponse(res, 'User not found');
-      }
+      const user = await applyProfileUpdate(User, id, updateData);
 
       return successResponse(res, user, 'User updated successfully');
     } catch (error) {

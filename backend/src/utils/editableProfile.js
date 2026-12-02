@@ -56,7 +56,40 @@ const toProfileUpdateError = (error) => {
   return error;
 };
 
+// Shown when a visitor tries to change what every visitor shares.
+const DEMO_ACCOUNT_MESSAGE = 'This is a shared demo account, so its password, username and account cannot be changed. Create your own account to try that.';
+
+/**
+ * Builds the error answered when a shared demo account tries a locked change.
+ * @returns {Error} a 403 error
+ */
+const demoAccountError = () => Object.assign(new Error(DEMO_ACCOUNT_MESSAGE), { statusCode: 403 });
+
+/**
+ * Applies an allowlisted profile update. A rename of a shared demo account
+ * is refused, because every visitor signs in with that name.
+ * @param {object} User the User model
+ * @param {string|object} userId the member being updated
+ * @param {object} update `$set` object from pickEditableProfileFields
+ * @returns {Promise<object>} the updated user (without password)
+ * @throws 403 for a demo rename, 404 when there is no such user
+ */
+const applyProfileUpdate = async (User, userId, update) => {
+  const filter = { _id: userId };
+  if (update.username !== undefined) {
+    // Checked inside the same write, so the flag cannot change in between.
+    filter.isDemo = { $ne: true };
+  }
+  const user = await User.findOneAndUpdate(filter, { $set: update }, { new: true, runValidators: true });
+  if (user) return user;
+
+  const isPresent = await User.exists({ _id: userId });
+  throw isPresent ? demoAccountError() : Object.assign(new Error('User not found'), { statusCode: 404 });
+};
+
 module.exports = {
+  applyProfileUpdate,
+  demoAccountError,
   EDITABLE_USER_FIELDS,
   EDITABLE_PROFILE_FIELDS,
   pickEditableProfileFields,

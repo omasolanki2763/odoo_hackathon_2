@@ -77,6 +77,12 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Sample accounts whose password is published so visitors can try the site.
+  // Only the seed sets this; no request can.
+  isDemo: {
+    type: Boolean,
+    default: false
+  },
   isVerified: {
     type: Boolean,
     default: false

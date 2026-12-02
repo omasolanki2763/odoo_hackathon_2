@@ -280,3 +280,56 @@ describe('requests that race an account deletion', () => {
     expect((await User.findById(requester.user._id)).points).toBe(100);
   });
 });
+
+describe('shared demo accounts', () => {
+  /** Creates a sample member like the seed does: shared password, marked as a demo account. */
+  const createDemoMember = async () => {
+    const member = await createMember();
+    await User.updateOne({ _id: member.user._id }, { isDemo: true });
+    return member;
+  };
+
+  test('cannot have their password changed, so nobody locks the others out', async () => {
+    const demo = await createDemoMember();
+
+    const res = await request(app).put('/api/auth/change-password').set('Authorization', `Bearer ${demo.token}`)
+      .send({ currentPassword: PASSWORD, newPassword: 'NewPass1', confirmPassword: 'NewPass1' });
+
+    expect(res.status).toBe(403);
+    const login = await request(app).post('/api/auth/login').send({ email: demo.user.email, password: PASSWORD });
+    expect(login.status).toBe(200);
+  });
+
+  test('cannot be deleted', async () => {
+    const demo = await createDemoMember();
+
+    const res = await deleteAccount(demo.token, { password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect((await User.findById(demo.user._id)).status).toBe('active');
+  });
+
+  test.each(['/api/auth/profile', 'own /api/users/:id'])('cannot be renamed through %s, but other profile fields still save', async (route) => {
+    const demo = await createDemoMember();
+    const path = route === '/api/auth/profile' ? route : `/api/users/${demo.user._id}`;
+
+    const rename = await request(app).put(path).set('Authorization', `Bearer ${demo.token}`)
+      .send({ username: 'taken_over' });
+    const bio = await request(app).put(path).set('Authorization', `Bearer ${demo.token}`)
+      .send({ profile: { bio: 'Trying the demo.' } });
+
+    expect(rename.status).toBe(403);
+    expect(bio.status).toBe(200);
+    const stored = await User.findById(demo.user._id);
+    expect(stored.username).toBe(demo.user.username);
+    expect(stored.profile.bio).toBe('Trying the demo.');
+  });
+
+  test('a member cannot mark themselves as a demo account', async () => {
+    const member = await createMember();
+
+    await request(app).put('/api/auth/profile').set('Authorization', `Bearer ${member.token}`).send({ isDemo: true });
+
+    expect((await User.findById(member.user._id)).isDemo).toBe(false);
+  });
+});

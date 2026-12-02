@@ -117,6 +117,16 @@ describe('SettingsPage', () => {
     expect(localStorage.getItem('token')).toBeNull();
   });
 
+  it('tells a shared demo account why password and deletion are locked', async () => {
+    api.get.mockResolvedValue({ data: { success: true, data: { ...PROFILE, isDemo: true } } });
+    renderPage();
+
+    expect(await screen.findByText(/shared demo account/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Username')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Update password' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
+  });
+
   it('keeps the member signed in and explains when open swaps block deletion', async () => {
     api.delete.mockRejectedValue({
       response: { status: 409, data: { message: 'Finish or cancel your open swaps before deleting your account.' } }

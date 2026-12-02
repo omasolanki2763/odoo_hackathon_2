@@ -32,6 +32,8 @@ const SettingsPage = () => {
   const navigate = useNavigate();
   const [profileForm, setProfileForm] = useState(EMPTY_PROFILE);
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
+  // Shared demo accounts have a public password; the server locks these changes.
+  const [isDemoAccount, setIsDemoAccount] = useState(false);
   const [profileMessage, setProfileMessage] = useState({ text: '', isError: false });
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
@@ -57,6 +59,7 @@ const SettingsPage = () => {
           location: user.profile?.location || '',
           bio: user.profile?.bio || ''
         });
+        setIsDemoAccount(Boolean(user.isDemo));
         setIsProfileLoaded(true);
       })
       .catch((error) => {
@@ -151,6 +154,12 @@ const SettingsPage = () => {
         </nav>
         <h1 className="settings-title">Settings</h1>
         <p className="settings-subtitle">Your public profile, password and account.</p>
+        {isDemoAccount && (
+          <p className="settings-demo-note">
+            This is a shared demo account. Anyone can sign in with it, so its username, password and
+            account cannot be changed. <Link to="/register">Create your own account</Link> to try those.
+          </p>
+        )}
 
         <div className="settings-layout">
           <nav className="settings-sections" aria-label="Settings sections">
@@ -174,11 +183,14 @@ const SettingsPage = () => {
                     <span className="settings-label">Last name</span>
                     <input name="lastName" value={profileForm.lastName} onChange={handleProfileChange} maxLength={50} disabled={!isProfileLoaded} />
                   </label>
-                  <label className="settings-field">
-                    <span className="settings-label">Username</span>
-                    <input name="username" value={profileForm.username} onChange={handleProfileChange} maxLength={30} disabled={!isProfileLoaded} aria-describedby="settings-username-help" />
+                  <div className="settings-field">
+                    {/* Help text stays outside the label so the field's name is just "Username". */}
+                    <label className="settings-field">
+                      <span className="settings-label">Username</span>
+                      <input name="username" value={profileForm.username} onChange={handleProfileChange} maxLength={30} disabled={!isProfileLoaded || isDemoAccount} aria-describedby="settings-username-help" />
+                    </label>
                     <span id="settings-username-help" className="settings-help">Shown on your listings and ratings.</span>
-                  </label>
+                  </div>
                   <label className="settings-field">
                     <span className="settings-label">Area</span>
                     <input name="location" value={profileForm.location} onChange={handleProfileChange} maxLength={100} disabled={!isProfileLoaded} />
@@ -228,7 +240,7 @@ const SettingsPage = () => {
                       {passwordMessage.text}
                     </p>
                   )}
-                  <button type="submit" className="settings-button settings-button-ink" disabled={isSavingPassword}>
+                  <button type="submit" className="settings-button settings-button-ink" disabled={isSavingPassword || isDemoAccount}>
                     {isSavingPassword ? 'Updating...' : 'Update password'}
                   </button>
                 </div>
@@ -241,7 +253,7 @@ const SettingsPage = () => {
                 Removes your listings and profile. Swaps in progress must be finished or cancelled first. This cannot be undone.
               </p>
 
-              {!isConfirmingDelete ? (
+              {isDemoAccount ? null : !isConfirmingDelete ? (
                 <button type="button" className="settings-button settings-button-danger" onClick={() => setIsConfirmingDelete(true)}>
                   Delete my account
                 </button>
