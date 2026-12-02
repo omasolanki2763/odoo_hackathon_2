@@ -256,3 +256,12 @@
     text-transform: uppercase;
   }
 }
+
+/* The shell adds a 16px side padding on phones; cancel it so the page's
+   own 16px gutter is the only one, as on the other pages. */
+@media (max-width: 768px) {
+  .points-page {
+    margin-left: calc(-1 * var(--space-4));
+    margin-right: calc(-1 * var(--space-4));
+  }
+}
