@@ -156,8 +156,32 @@ describe('AdminPanel', () => {
     await user.click(approveBtn);
 
     await waitFor(() => {
-      expect(api.put).toHaveBeenCalledWith('/admin/items/item_101/approve');
+      expect(api.put).toHaveBeenCalledWith('/admin/items/item_101/approve', {
+        reviewedAt: '2026-11-13T10:00:00.000Z'
+      });
     });
+  });
+
+  it('shows the 409 conflict message when a listing changed before approval', async () => {
+    const user = userEvent.setup();
+    api.put.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          message: 'This listing changed since you opened it. Reload and review it again.'
+        }
+      }
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Fisherman Wool Knit')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /approve fisherman wool knit/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'This listing changed since you opened it. Reload and review it again.'
+    );
   });
 
   it('reject requires a reason and calls reject endpoint with input', async () => {
