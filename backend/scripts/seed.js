@@ -1,433 +1,292 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 
-// Import models
 const User = require('../src/models/User');
 const Item = require('../src/models/Item');
 const Category = require('../src/models/Category');
 const Swap = require('../src/models/Swap');
+const Rating = require('../src/models/Rating');
 const Notification = require('../src/models/Notification');
+const PointsTransaction = require('../src/models/PointsTransaction');
+const MismatchReport = require('../src/models/MismatchReport');
+const AdminAction = require('../src/models/AdminAction');
+
+const authService = require('../src/services/authService');
+const itemService = require('../src/services/itemService');
+const swapService = require('../src/services/swapService');
+const ratingService = require('../src/services/ratingService');
 
 const connectDB = require('../src/config/database');
 const { assertSafeSeedTarget } = require('./seedGuard');
 
-// Shared by the sample members only. The admin password comes from the environment.
-const DEMO_MEMBER_PASSWORD = 'Password123';
+// Shared public demo password for sample member accounts only (admin uses SEED_ADMIN_PASSWORD).
+const DEMO_MEMBER_PASSWORD = 'DemoSwap2026!';
 
-const seedData = async () => {
-  try {
-    // Must come before any connection: the next steps erase data.
-    assertSafeSeedTarget(process.env.MONGODB_URI, process.env.SEED_ADMIN_PASSWORD);
-
-    // Connect to database
-    await connectDB();
-    console.log('📦 Connected to MongoDB');
-
-    // Clear existing data
-    await User.deleteMany({});
-    await Item.deleteMany({});
-    await Category.deleteMany({});
-    await Swap.deleteMany({});
-    await Notification.deleteMany({});
-    console.log('🗑️  Cleared existing data');
-
-    // Create categories
-    const categories = await Category.create([
-      { name: 'Clothing', slug: 'clothing', description: 'All types of clothing items' },
-      { name: 'Shoes', slug: 'shoes', description: 'Footwear for all occasions' },
-      { name: 'Accessories', slug: 'accessories', description: 'Jewelry, bags, and other accessories' },
-      { name: 'Electronics', slug: 'electronics', description: 'Gadgets and electronic items' },
-      { name: 'Books', slug: 'books', description: 'Books and reading materials' },
-      { name: 'Home & Garden', slug: 'home-garden', description: 'Home decor and garden items' }
-    ]);
-    console.log('📂 Created categories');
-
-    // Create users
-    const users = await User.create([
-      {
-        username: 'john_doe',
-        email: 'john@example.com',
-        password: DEMO_MEMBER_PASSWORD,
-        firstName: 'John',
-        lastName: 'Doe',
-        profile: {
-          bio: 'Fashion enthusiast who loves sustainable clothing',
-          location: 'New York, NY',
-          avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150'
-        },
-        preferences: {
-          categories: [categories[0]._id, categories[1]._id],
-          sizes: ['S', 'M', 'L'],
-          notifications: {
-            email: true,
-            push: true
-          }
-        },
-        points: 150,
-        isAdmin: false
-      },
-      {
-        username: 'jane_smith',
-        email: 'jane@example.com',
-        password: DEMO_MEMBER_PASSWORD,
-        firstName: 'Jane',
-        lastName: 'Smith',
-        profile: {
-          bio: 'Passionate about reducing waste through clothing exchange',
-          location: 'Los Angeles, CA',
-          avatar: 'https://images.unsplash.com/photo-1494790108755-2616b612b786?w=150'
-        },
-        preferences: {
-          categories: [categories[0]._id, categories[2]._id],
-          sizes: ['XS', 'S', 'M'],
-          notifications: {
-            email: true,
-            push: false
-          }
-        },
-        points: 200,
-        isAdmin: false
-      },
-      {
-        username: 'admin_user',
-        email: 'admin@rewear.com',
-        password: process.env.SEED_ADMIN_PASSWORD,
-        firstName: 'Admin',
-        lastName: 'User',
-        profile: {
-          bio: 'Community moderator and admin',
-          location: 'San Francisco, CA',
-          avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150'
-        },
-        preferences: {
-          categories: categories.map(cat => cat._id),
-          sizes: ['XS', 'S', 'M', 'L', 'XL'],
-          notifications: {
-            email: true,
-            push: true
-          }
-        },
-        points: 500,
-        isAdmin: true
-      },
-      {
-        username: 'mike_wilson',
-        email: 'mike@example.com',
-        password: DEMO_MEMBER_PASSWORD,
-        firstName: 'Mike',
-        lastName: 'Wilson',
-        profile: {
-          bio: 'Tech enthusiast who loves sustainable living',
-          location: 'Austin, TX',
-          avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150'
-        },
-        preferences: {
-          categories: [categories[3]._id, categories[4]._id],
-          sizes: ['M', 'L', 'XL'],
-          notifications: {
-            email: false,
-            push: true
-          }
-        },
-        points: 75,
-        isAdmin: false
-      }
-    ]);
-    console.log('👥 Created users');
-
-    // Create items
-    const items = await Item.create([
-      {
-        userId: users[0]._id,
-        title: 'Blue Denim Jacket',
-        description: 'Classic blue denim jacket in excellent condition. Size M, perfect for spring and fall.',
-        category: 'outerwear',
-        condition: 'like-new',
-        size: 'M',
-        brand: 'Levi\'s',
-        gender: 'unisex',
-        images: [
-          {
-            url: 'https://images.unsplash.com/photo-1544022613-e87ca75a784a?w=400',
-            isPrimary: true
-          }
-        ],
-        status: 'available',
-        location: {
-          city: 'New York',
-          state: 'NY',
-          country: 'USA'
-        },
-        tags: ['denim', 'jacket', 'casual'],
-        pointsValue: 50,
-        style: ['casual', 'vintage']
-      },
-      {
-        userId: users[1]._id,
-        title: 'White Sneakers',
-        description: 'Comfortable white sneakers, barely worn. Size 9, great for everyday use.',
-        category: 'shoes',
-        condition: 'good',
-        size: '9',
-        brand: 'Nike',
-        gender: 'unisex',
-        images: [
-          {
-            url: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=400',
-            isPrimary: true
-          }
-        ],
-        status: 'available',
-        location: {
-          city: 'Los Angeles',
-          state: 'CA',
-          country: 'USA'
-        },
-        tags: ['sneakers', 'casual', 'comfortable'],
-        pointsValue: 40,
-        style: ['casual', 'sporty']
-      },
-      {
-        userId: users[2]._id,
-        title: 'Leather Handbag',
-        description: 'Elegant brown leather handbag with multiple compartments. Perfect for work or casual outings.',
-        category: 'accessories',
-        condition: 'like-new',
-        size: 'One Size',
-        brand: 'Coach',
-        gender: 'women',
-        images: [
-          {
-            url: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=400',
-            isPrimary: true
-          }
-        ],
-        status: 'available',
-        location: {
-          city: 'San Francisco',
-          state: 'CA',
-          country: 'USA'
-        },
-        tags: ['handbag', 'leather', 'elegant'],
-        pointsValue: 80,
-        style: ['elegant', 'formal']
-      },
-      {
-        userId: users[3]._id,
-        title: 'Wireless Headphones',
-        description: 'High-quality wireless headphones with noise cancellation. Great for work or exercise.',
-        category: 'accessories',
-        condition: 'good',
-        size: 'One Size',
-        brand: 'Sony',
-        gender: 'unisex',
-        images: [
-          {
-            url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400',
-            isPrimary: true
-          }
-        ],
-        status: 'available',
-        location: {
-          city: 'Austin',
-          state: 'TX',
-          country: 'USA'
-        },
-        tags: ['headphones', 'wireless', 'audio'],
-        pointsValue: 60,
-        style: ['casual', 'sporty']
-      },
-      {
-        userId: users[0]._id,
-        title: 'Vintage T-Shirt',
-        description: 'Cool vintage band t-shirt from the 90s. Size L, unique find for collectors.',
-        category: 'tops',
-        condition: 'fair',
-        size: 'L',
-        brand: 'Vintage',
-        gender: 'unisex',
-        images: [
-          {
-            url: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400',
-            isPrimary: true
-          }
-        ],
-        status: 'available',
-        location: {
-          city: 'New York',
-          state: 'NY',
-          country: 'USA'
-        },
-        tags: ['vintage', 'band', 'collector'],
-        pointsValue: 25,
-        style: ['vintage', 'casual']
-      }
-    ]);
-    console.log('👕 Created items');
-
-    // Create swaps
-    const swaps = await Swap.create([
-      {
-        requesterId: users[1]._id,
-        itemOwnerId: users[0]._id,
-        itemId: items[0]._id, // Blue Denim Jacket
-        type: 'swap',
-        status: 'pending',
-        message: 'I love this jacket! Would you be interested in swapping for my white sneakers?'
-      },
-      {
-        requesterId: users[2]._id,
-        itemOwnerId: users[3]._id,
-        itemId: items[3]._id, // Wireless Headphones
-        type: 'swap',
-        status: 'accepted',
-        message: 'These headphones would be perfect for my daily commute. I can offer my leather handbag in exchange.'
-      },
-      {
-        requesterId: users[0]._id,
-        itemOwnerId: users[1]._id,
-        itemId: items[1]._id, // White Sneakers
-        type: 'swap',
-        status: 'rejected',
-        message: 'I need comfortable shoes for my new job. Would you consider swapping for my programming books?'
-      }
-    ]);
-    console.log('🔄 Created swaps');
-
-    // Create notifications
-    const notifications = await Notification.create([
-      {
-        userId: users[1]._id,
-        type: 'swap_request',
-        title: 'New Swap Request',
-        message: 'Mike Wilson wants to swap your White Sneakers for his Programming Books Collection',
-        data: {
-          swapId: swaps[0]._id,
-          itemId: items[1]._id
-        },
-        isRead: false
-      },
-      {
-        userId: users[2]._id,
-        type: 'swap_accepted',
-        title: 'Swap Accepted',
-        message: 'Your swap request for Wireless Headphones has been accepted!',
-        data: {
-          swapId: swaps[1]._id,
-          itemId: items[3]._id
-        },
-        isRead: true
-      },
-      {
-        userId: users[0]._id,
-        type: 'swap_rejected',
-        title: 'Swap Rejected',
-        message: 'Your swap request for White Sneakers was declined',
-        data: {
-          swapId: swaps[2]._id,
-          itemId: items[1]._id
-        },
-        isRead: false
-      }
-    ]);
-    console.log('🔔 Created notifications');
-
-    // Create points transactions
-    const PointsTransaction = require('../src/models/PointsTransaction');
-    const pointsTransactions = await PointsTransaction.create([
-      {
-        userId: users[0]._id,
-        type: 'earned',
-        amount: 50,
-        balance: 150,
-        description: 'Points earned for uploading Blue Denim Jacket',
-        relatedItemId: items[0]._id,
-        metadata: {
-          source: 'item_upload',
-          reason: 'New item uploaded'
-        }
-      },
-      {
-        userId: users[1]._id,
-        type: 'earned',
-        amount: 40,
-        balance: 200,
-        description: 'Points earned for uploading White Sneakers',
-        relatedItemId: items[1]._id,
-        metadata: {
-          source: 'item_upload',
-          reason: 'New item uploaded'
-        }
-      },
-      {
-        userId: users[2]._id,
-        type: 'earned',
-        amount: 80,
-        balance: 500,
-        description: 'Points earned for uploading Leather Handbag',
-        relatedItemId: items[2]._id,
-        metadata: {
-          source: 'item_upload',
-          reason: 'New item uploaded'
-        }
-      }
-    ]);
-    console.log('💰 Created points transactions');
-
-    // Create admin actions
-    const AdminAction = require('../src/models/AdminAction');
-    const adminActions = await AdminAction.create([
-      {
-        adminId: users[2]._id, // admin_user
-        targetType: 'item',
-        targetId: items[0]._id,
-        action: 'approve',
-        reason: 'Item meets community guidelines',
-        details: {
-          previousStatus: 'pending',
-          newStatus: 'available',
-          notes: 'Approved by admin after review'
-        }
-      },
-      {
-        adminId: users[2]._id, // admin_user
-        targetType: 'item',
-        targetId: items[1]._id,
-        action: 'approve',
-        reason: 'Item meets community guidelines',
-        details: {
-          previousStatus: 'pending',
-          newStatus: 'available',
-          notes: 'Approved by admin after review'
-        }
-      }
-    ]);
-    console.log('👨‍💼 Created admin actions');
-
-    console.log('\n🎉 Seed data created successfully!');
-    console.log('\n📊 Summary:');
-    console.log(`- ${categories.length} categories`);
-    console.log(`- ${users.length} users`);
-    console.log(`- ${items.length} items`);
-    console.log(`- ${swaps.length} swaps`);
-    console.log(`- ${notifications.length} notifications`);
-    console.log(`- ${pointsTransactions.length} points transactions`);
-    console.log(`- ${adminActions.length} admin actions`);
-    
-    console.log('\n🔑 Test Credentials:');
-    console.log('Regular User: john@example.com / Password123');
-    console.log('Admin User: admin@rewear.com / (the SEED_ADMIN_PASSWORD you set)');
-    
-    console.log('\n📝 Next Steps:');
-    console.log('1. Test the registration endpoint');
-    console.log('2. Login with the test credentials');
-    console.log('3. Explore the items and swaps');
-
-    process.exit(0);
-  } catch (error) {
-    console.error('❌ Error seeding data:', error);
-    process.exit(1);
+const MEMBERS = [
+  {
+    username: 'clara_mends',
+    firstName: 'Clara',
+    lastName: 'Mendes',
+    location: 'Bengaluru',
+    bio: 'Keeping good clothes in use.'
+  },
+  {
+    username: 'mia_rewears',
+    firstName: 'Mia',
+    lastName: 'Rao',
+    location: 'Bengaluru',
+    bio: 'Keeping good clothes in use.'
+  },
+  {
+    username: 'noor_vintage',
+    firstName: 'Noor',
+    lastName: 'Vaid',
+    location: 'Bengaluru',
+    bio: 'Keeping good clothes in use.'
   }
-};
+];
 
-seedData(); 
+// Each title reflects what its verified Pexels photo actually depicts.
+const LISTINGS = [
+  {
+    owner: 'mia_rewears',
+    photo: 'wool-knit-sweater',
+    title: 'Navy Striped Waffle Knit',
+    category: 'tops',
+    condition: 'like-new',
+    size: 'M',
+    gender: 'unisex',
+    description: 'Navy and grey waffle knit, worn twice. No pulls or marks.',
+    approved: true
+  },
+  {
+    owner: 'mia_rewears',
+    photo: 'trench-coat',
+    title: 'Beige Wool-Blend Rack Coat',
+    category: 'outerwear',
+    condition: 'good',
+    size: 'S',
+    gender: 'women',
+    description: 'Single-breasted neutral coat from studio rack, clean lining and horn buttons.',
+    approved: true
+  },
+  {
+    owner: 'noor_vintage',
+    photo: 'vintage-denim-jacket',
+    title: 'Vintage Denim Chore Jacket',
+    category: 'outerwear',
+    condition: 'good',
+    size: 'L',
+    gender: 'unisex',
+    description: 'Heavy denim jacket with honest fading at the elbows.',
+    approved: true
+  },
+  {
+    owner: 'noor_vintage',
+    photo: 'corduroy-trousers',
+    title: 'Dark Wash Straight Jeans',
+    category: 'bottoms',
+    condition: 'good',
+    size: '32',
+    gender: 'men',
+    description: 'Straight leg jeans, broken in and washed cold.',
+    approved: true
+  },
+  {
+    owner: 'clara_mends',
+    photo: 'linen-overshirt',
+    title: 'Checked Button-Down Shirt',
+    category: 'tops',
+    condition: 'good',
+    size: 'M',
+    gender: 'men',
+    description: 'Small check shirt, collar still crisp. Two spare buttons included.',
+    approved: true
+  },
+  {
+    owner: 'clara_mends',
+    photo: 'trench-coat',
+    title: 'Tailored Trench & Studio Overcoat',
+    category: 'outerwear',
+    condition: 'fair',
+    size: 'XL',
+    gender: 'unisex',
+    description: 'Long studio overcoat in sand tone. Light wear at cuffs, priced for it.',
+    approved: false
+  },
+  {
+    owner: 'noor_vintage',
+    photo: 'cotton-midi-dress',
+    title: 'Light Wash Jeans',
+    category: 'bottoms',
+    condition: 'fair',
+    size: '30',
+    gender: 'unisex',
+    description: 'Light wash jeans with a faded knee.',
+    approved: false
+  }
+];
+
+/**
+ * Populates an already-connected database with demo members, clothing listings,
+ * approvals, a completed & rated redemption, and an open swap request.
+ * All state and points changes go through the application's services.
+ * @param {object} options
+ * @param {string} options.adminPassword password for the demo admin account
+ * @param {string} [options.memberPassword] shared password for the demo members
+ * @returns {Promise<object>} summary counts and member password
+ */
+async function runSeed({ adminPassword, memberPassword = DEMO_MEMBER_PASSWORD } = {}) {
+  if (!adminPassword) {
+    throw new Error('adminPassword is required to seed the admin account.');
+  }
+
+  // Clear all collections so every ledger, swap, and notification starts fresh.
+  await Promise.all([
+    User.deleteMany({}),
+    Item.deleteMany({}),
+    Category.deleteMany({}),
+    Swap.deleteMany({}),
+    Rating.deleteMany({}),
+    Notification.deleteMany({}),
+    PointsTransaction.deleteMany({}),
+    MismatchReport.deleteMany({}),
+    AdminAction.deleteMany({})
+  ]);
+
+  const usersByUsername = {};
+  for (const member of MEMBERS) {
+    const email = `${member.username}@example.com`;
+    const registered = await authService.register({
+      username: member.username,
+      email,
+      password: memberPassword
+    });
+    const updated = await authService.updateProfile(registered.user._id, {
+      firstName: member.firstName,
+      lastName: member.lastName,
+      profile: {
+        location: member.location,
+        bio: member.bio
+      }
+    });
+    usersByUsername[member.username] = updated;
+  }
+
+  const admin = await User.create({
+    username: 'rewear_admin',
+    email: 'admin@example.com',
+    firstName: 'Site',
+    lastName: 'Admin',
+    password: adminPassword,
+    isAdmin: true,
+    points: 0
+  });
+
+  const itemsByTitle = {};
+  for (const listing of LISTINGS) {
+    const owner = usersByUsername[listing.owner];
+    const created = await itemService.createItem(owner._id, {
+      title: listing.title,
+      description: listing.description,
+      category: listing.category,
+      condition: listing.condition,
+      size: listing.size,
+      gender: listing.gender
+    });
+
+    // Demo photos live under frontend/public/demo-photos/; uploads use Cloudinary.
+    await Item.updateOne(
+      { _id: created._id },
+      { $set: { images: [{ url: `/demo-photos/${listing.photo}.jpg`, isPrimary: true }] } }
+    );
+
+    if (listing.approved) {
+      const fresh = await Item.findById(created._id).lean();
+      const approved = await itemService.approveItem(
+        created._id,
+        admin._id,
+        fresh.updatedAt.toISOString()
+      );
+      itemsByTitle[listing.title] = approved;
+    } else {
+      itemsByTitle[listing.title] = created;
+    }
+  }
+
+  const clara = usersByUsername.clara_mends;
+  const mia = usersByUsername.mia_rewears;
+  const noor = usersByUsername.noor_vintage;
+
+  // Completed and mutually rated redemption (gives real points ledger + trust ratings).
+  const redeem = await swapService.createSwap(clara._id, {
+    itemId: itemsByTitle['Navy Striped Waffle Knit']._id,
+    type: 'redeem'
+  });
+  await swapService.acceptSwap(redeem._id, mia._id);
+  await swapService.completeSwap(redeem._id, clara._id);
+  await ratingService.submitRating(redeem._id, clara._id, {
+    stars: 5,
+    matchStatus: 'yes',
+    comment: 'Exactly as described.'
+  });
+  await ratingService.submitRating(redeem._id, mia._id, {
+    stars: 5,
+    matchStatus: 'yes'
+  });
+
+  // One open swap request waiting for Clara.
+  await swapService.createSwap(noor._id, {
+    itemId: itemsByTitle['Checked Button-Down Shirt']._id,
+    requestedItemId: itemsByTitle['Dark Wash Straight Jeans']._id,
+    type: 'swap',
+    handoverMethod: 'in_person',
+    message: 'Would you swap your shirt for these?'
+  });
+
+  return {
+    usersCount: MEMBERS.length + 1,
+    itemsCount: LISTINGS.length,
+    approvedCount: LISTINGS.filter((l) => l.approved).length,
+    pendingCount: LISTINGS.filter((l) => !l.approved).length,
+    swapsCount: 2,
+    ratingsCount: 2,
+    memberPassword
+  };
+}
+
+async function main() {
+  // Must run before any database connection so non-demo databases are never touched.
+  assertSafeSeedTarget(process.env.MONGODB_URI, process.env.SEED_ADMIN_PASSWORD);
+
+  await connectDB();
+  const summary = await runSeed({ adminPassword: process.env.SEED_ADMIN_PASSWORD });
+
+  console.log('Seeded rewear_demo successfully:');
+  console.log(`- Users: ${summary.usersCount} (3 members, 1 admin)`);
+  console.log(`- Items: ${summary.itemsCount} (${summary.approvedCount} approved, ${summary.pendingCount} pending)`);
+  console.log(`- Swaps: ${summary.swapsCount} (1 completed redemption, 1 pending swap)`);
+  console.log(`- Ratings: ${summary.ratingsCount}`);
+  console.log(`Demo member logins (shared password: ${summary.memberPassword}):`);
+  for (const m of MEMBERS) {
+    console.log(`  - ${m.username}@example.com`);
+  }
+  console.log('Admin login: admin@example.com / (password from SEED_ADMIN_PASSWORD)');
+
+  await mongoose.disconnect();
+  process.exit(0);
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('Error seeding demo database:', error);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  runSeed,
+  DEMO_MEMBER_PASSWORD,
+  MEMBERS,
+  LISTINGS
+};
