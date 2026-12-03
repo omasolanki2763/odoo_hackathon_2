@@ -1,5 +1,6 @@
 const multer = require('multer');
 const path = require('path');
+const { isAcceptedImage } = require('../utils/imageSignature');
 
 // Configure multer for memory storage
 const storage = multer.memoryStorage();
@@ -58,6 +59,15 @@ const handleUpload = (uploadMiddleware) => {
         return res.status(400).json({
           success: false,
           message: err.message
+        });
+      }
+      // The checks above trust the file's name and declared type, which the
+      // uploader chooses. Look at the bytes themselves before storing anything.
+      const files = req.files || (req.file ? [req.file] : []);
+      if (!files.every((file) => isAcceptedImage(file.buffer))) {
+        return res.status(400).json({
+          success: false,
+          message: 'Only JPG, PNG or WebP photos are allowed.'
         });
       }
       next();

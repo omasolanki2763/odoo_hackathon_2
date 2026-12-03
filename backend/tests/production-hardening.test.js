@@ -197,6 +197,45 @@ describe('item fields a member cannot choose', () => {
   });
 });
 
+// First bytes of real image files: what an upload must start with to count as one.
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+const WEBP_BYTES = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);
+
+describe('POST /api/upload checks the file is really an image', () => {
+  test('a script renamed to .jpg is refused before it is stored', async () => {
+    const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockResolvedValue([]);
+    const member = await createMember();
+
+    const res = await request(app).post('/api/upload/multiple').set('Authorization', `Bearer ${member.token}`)
+      .attach('images', Buffer.from('<html><script>alert(1)</script></html>'), { filename: 'evil.jpg', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(400);
+    expect(uploadSpy).not.toHaveBeenCalled();
+    uploadSpy.mockRestore();
+  });
+
+  test.each([['png', PNG_BYTES, 'image/png'], ['jpg', JPEG_BYTES, 'image/jpeg'], ['webp', WEBP_BYTES, 'image/webp']])(
+    'a real %s still uploads',
+    async (extension, bytes, contentType) => {
+      const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockResolvedValue([]);
+      const member = await createMember();
+
+      const res = await request(app).post('/api/upload/multiple').set('Authorization', `Bearer ${member.token}`)
+        .attach('images', bytes, { filename: `photo.${extension}`, contentType });
+
+      expect(res.status).not.toBe(400);
+      expect(uploadSpy).toHaveBeenCalled();
+      uploadSpy.mockRestore();
+    }
+  );
+
+  test('the old unauthenticated test endpoint is gone', async () => {
+    const res = await request(app).post('/api/upload/test');
+    expect(res.status).toBe(404);
+  });
+});
+
 describe('DELETE /api/upload/:publicId', () => {
   test('a member cannot delete stored photos', async () => {
     const deleteSpy = jest.spyOn(imageService, 'deleteImage').mockResolvedValue({ result: 'ok' });
@@ -339,7 +378,7 @@ describe('listing photos', () => {
     const uploadSpy = jest.spyOn(imageService, 'uploadMultipleImages').mockResolvedValue([]);
 
     await request(app).post('/api/upload/multiple').set('Authorization', `Bearer ${member.token}`)
-      .attach('images', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+      .attach('images', PNG_BYTES, { filename: 'a.png', contentType: 'image/png' });
 
     expect(uploadSpy).toHaveBeenCalledWith(expect.anything(), `rewear/items/${member.user._id}`);
     uploadSpy.mockRestore();
@@ -351,7 +390,7 @@ describe('listing photos', () => {
     process.env.NODE_ENV = 'production';
 
     const res = await request(app).post('/api/upload/multiple').set('Authorization', `Bearer ${member.token}`)
-      .attach('images', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+      .attach('images', PNG_BYTES, { filename: 'a.png', contentType: 'image/png' });
 
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toMatch(/bad api key|dummyimage/);
@@ -428,7 +467,7 @@ describe('photos sent with the listing form itself', () => {
       .field('title', validItem.title).field('description', validItem.description)
       .field('category', validItem.category).field('condition', validItem.condition)
       .field('size', validItem.size).field('gender', validItem.gender)
-      .attach('images', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+      .attach('images', PNG_BYTES, { filename: 'a.png', contentType: 'image/png' });
 
     expect(res.status).toBe(201);
     expect(uploadSpy).toHaveBeenCalledWith(expect.anything(), `rewear/items/${member.user._id}`);
