@@ -46,9 +46,10 @@ Step-by-step instructions for deploying ReWear to production on a 0 INR budget u
    - Go to **Database** > **Connect** > **Drivers** (Node.js).
    - Copy the connection URI:
      ```
-     mongodb+srv://<username>:<password>@rewear-cluster.xxxxx.mongodb.net/rewear?retryWrites=true&w=majority
+     mongodb+srv://<username>:<password>@rewear-cluster.xxxxx.mongodb.net/rewear_demo?retryWrites=true&w=majority
      ```
    - Replace `<username>` and `<password>` with your credentials.
+   - Keep the database name `rewear_demo`: the sample-data script refuses to run against any other name, because it erases the collections it fills.
 
 ---
 
@@ -127,7 +128,7 @@ Step-by-step instructions for deploying ReWear to production on a 0 INR budget u
 5. **Environment Variables**:
    - Add variables:
      - `VITE_API_URL` = `https://rewear-backend.onrender.com` (your Render backend URL)
-     - `NODE_VERSION` = `24` (ensures Node 24 runtime; Vite 7 requires Node 20.19+)
+     - `NODE_VERSION` = `24` (ensures Node 24 runtime; Vite 7 requires Node 20.19+). The build stops with a clear message if `VITE_API_URL` is missing.
 6. Click **Save and Deploy**.
 7. Once deployed, note your public domain (e.g., `https://rewear.pages.dev`).
 
@@ -143,6 +144,21 @@ Step-by-step instructions for deploying ReWear to production on a 0 INR budget u
    ```
    *(Multiple URLs can be separated by commas, e.g.: `https://rewear.pages.dev,http://localhost:5173`)*
 4. Save changes. Render automatically redeploys with the updated CORS configuration.
+
+---
+
+## 5b. Load the sample data (optional, for a demo)
+
+Run this once from your own computer, never from the repository's CI. It erases users, items and swaps in `rewear_demo` and inserts the sample listings and accounts.
+
+```bash
+cd backend
+# Paste the Atlas string (ending in /rewear_demo) and a private admin password
+# of 12+ characters into your shell only; never commit them.
+MONGODB_URI="<atlas connection string>" SEED_ADMIN_PASSWORD="<private password>" npm run seed
+```
+
+It prints the sample member logins (shared public demo password) and the admin email. Sample member accounts are locked: they cannot be deleted, renamed or have their password changed.
 
 ---
 
