@@ -188,6 +188,21 @@ describe('DELETE /api/auth/account', () => {
     expect(await stored.comparePassword(PASSWORD)).toBe(false);
   });
 
+  test('also clears the clothing preferences the member saved', async () => {
+    const member = await createMember();
+    await User.updateOne(
+      { _id: member.user._id },
+      { preferences: { categories: ['tops', 'dresses'], sizes: ['M'] } }
+    );
+
+    const res = await deleteAccount(member.token, { password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    const stored = await User.findById(member.user._id);
+    expect(stored.preferences.categories).toHaveLength(0);
+    expect(stored.preferences.sizes).toHaveLength(0);
+  });
+
   test('after deletion the old token, the login and the public profile stop working', async () => {
     const member = await createMember();
     await deleteAccount(member.token, { password: PASSWORD });
@@ -279,6 +294,31 @@ describe('requests that race an account deletion', () => {
     expect(swap.status).toBe('rejected');
     expect((await User.findById(requester.user._id)).points).toBe(100);
     // The declined request must not put the deleted member's item back on sale.
+    expect(await Item.findById(item._id)).toBeNull();
+  });
+
+  test('a request already past its checks when the whole deletion finishes is withdrawn', async () => {
+    const authService = require('../src/services/authService');
+    const owner = await createMember();
+    const requester = await createMember();
+    await User.updateOne({ _id: requester.user._id }, { points: 100 });
+    const item = await createItem(owner.user._id, { pointsValue: 45 });
+    const realSave = Swap.prototype.save;
+    // The owner's whole deletion runs after the request passed its checks and
+    // reserved the item, but before the request is stored.
+    const spy = jest.spyOn(Swap.prototype, 'save').mockImplementationOnce(async function saveLate(...args) {
+      await authService.deleteAccount(owner.user._id, PASSWORD);
+      return realSave.apply(this, args);
+    });
+
+    const res = await request(app).post('/api/swaps').set('Authorization', `Bearer ${requester.token}`)
+      .send({ itemId: item._id, type: 'redeem' });
+    spy.mockRestore();
+
+    expect(res.status).toBe(409);
+    expect(await Swap.countDocuments({ itemId: item._id, status: 'pending' })).toBe(0);
+    expect((await User.findById(requester.user._id)).points).toBe(100);
+    // The deleted member's listing must not come back on sale.
     expect(await Item.findById(item._id)).toBeNull();
   });
 });

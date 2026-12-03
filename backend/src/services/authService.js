@@ -285,6 +285,8 @@ class AuthService {
     user.firstName = 'Former';
     user.lastName = 'member';
     user.profile = {};
+    // Saved clothing categories and sizes describe the person too.
+    user.preferences = { categories: [], sizes: [] };
     user.password = crypto.randomBytes(UNUSABLE_PASSWORD_BYTES).toString('hex');
     user.status = DELETED_STATUS;
     await user.save();
