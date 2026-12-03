@@ -15,6 +15,8 @@ const {
 } = require('../utils/constants');
 
 const REQUESTABLE_ITEM_STATUSES = [ITEM_STATUSES.AVAILABLE, ITEM_STATUSES.APPROVED];
+// A request has two sides: the requester and the item's owner.
+const BOTH_PARTIES = 2;
 
 const createServiceError = (message, statusCode = 400) => {
   const err = new Error(message);
@@ -410,6 +412,19 @@ class SwapService {
       await unreserveItems([itemId, requestedItemId]);
       await rollbackPointsHold();
       throw error;
+    }
+
+    // One side may have deleted their account while this request was being
+    // checked and stored. Reading both sides again *after* the swap is stored
+    // closes that gap: either the deletion's clean-up already saw this swap,
+    // or this check sees the deletion.
+    const activeParties = await User.countDocuments({
+      _id: { $in: [requesterId, item.userId] },
+      status: 'active'
+    });
+    if (activeParties < BOTH_PARTIES) {
+      await this.withdrawRequestFromDeletedMember(swap, [itemId, requestedItemId]);
+      throw createServiceError('This member is no longer active', 409);
     }
 
     try {
@@ -870,6 +885,33 @@ class SwapService {
   /**
    * Cancels a pending swap/redeem request by requester, unreserves items, and refunds held points.
    */
+  /**
+   * Undoes a request that was stored just as one side deleted their account.
+   * Cancelling goes through cancelSwap, so the points come back exactly once
+   * (if the deletion's clean-up already declined it, that cancel just fails).
+   * Then any listing of a deleted member that was put back on sale is removed.
+   * @param {object} swap the stored swap request
+   * @param {Array<object>} itemIds the wanted item and, for a swap, the offered one
+   * @returns {Promise<void>}
+   */
+  async withdrawRequestFromDeletedMember(swap, itemIds) {
+    try {
+      await this.cancelSwap(swap._id, swap.requesterId);
+    } catch (error) {
+      // Already declined by the deletion's clean-up: nothing left to undo.
+      if (!error.statusCode || error.statusCode >= 500) throw error;
+    }
+    const deletedMembers = await User.find({
+      _id: { $in: [swap.requesterId, swap.itemOwnerId] },
+      status: 'deleted'
+    }).distinct('_id');
+    await Item.deleteMany({
+      _id: { $in: itemIds.filter(Boolean) },
+      userId: { $in: deletedMembers },
+      status: { $in: REQUESTABLE_ITEM_STATUSES }
+    });
+  }
+
   async cancelSwap(swapId, userId) {
     await this.expirePendingSwaps();
 
