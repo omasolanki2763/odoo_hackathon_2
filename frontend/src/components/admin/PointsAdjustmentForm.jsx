@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 
+// Same limit the server enforces on one bonus or penalty.
+const MAX_POINTS_CHANGE = 1000;
+
 const PointsAdjustmentForm = ({ users = [], onAwardBonus, onApplyPenalty, loading = false }) => {
   const [memberInput, setMemberInput] = useState('');
   const [points, setPoints] = useState('');
@@ -30,8 +33,8 @@ const PointsAdjustmentForm = ({ users = [], onAwardBonus, onApplyPenalty, loadin
     }
 
     const ptsNum = parseInt(points, 10);
-    if (!ptsNum || ptsNum <= 0) {
-      setFeedback({ type: 'error', message: 'Please enter a positive point amount.' });
+    if (!ptsNum || ptsNum <= 0 || ptsNum > MAX_POINTS_CHANGE) {
+      setFeedback({ type: 'error', message: `Enter a whole number of points from 1 to ${MAX_POINTS_CHANGE}.` });
       return;
     }
 
@@ -106,6 +109,7 @@ const PointsAdjustmentForm = ({ users = [], onAwardBonus, onApplyPenalty, loadin
               id="points-amount"
               type="number"
               min="1"
+              max={MAX_POINTS_CHANGE}
               step="1"
               className="admin-form-input"
               placeholder="e.g. 25"

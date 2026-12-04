@@ -34,10 +34,16 @@ const errorHandler = (err, req, res, next) => {
     error = { message, statusCode: 401 };
   }
 
+  // Body parser: the JSON body is over the size limit set in app.js.
+  if (err.type === 'entity.too.large') {
+    error = { message: 'Request body is too large', statusCode: 413 };
+  }
+
+  // The stack is logged above; it never goes to the browser, because it
+  // shows file paths and library versions.
   res.status(error.statusCode || 500).json({
     success: false,
-    message: error.message || 'Server Error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+    message: error.message || 'Server Error'
   });
 };
 
