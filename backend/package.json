@@ -14,14 +14,12 @@
     "exchange",
     "swap",
     "sustainable",
-    "fashion",
-    "hackathon",
-    "odoo"
+    "fashion"
   ],
   "author": "Team 0818 - Om, Swayam, Darshan, Arth",
   "repository": {
     "type": "git",
-    "url": "https://github.com/team-rewear/rewear-hackathon"
+    "url": "https://github.com/omasolanki2763/rewear"
   },
   "homepage": "https://rewear-hackathon.vercel.app",
   "dependencies": {
