@@ -59,8 +59,8 @@ Live demo link: coming soon
 ### 1. Clone and install dependencies
 
 ```bash
-git clone https://github.com/omasolanki2763/odoo_hackathon_2.git
-cd odoo_hackathon_2
+git clone https://github.com/omasolanki2763/rewear.git
+cd rewear
 
 cd backend
 npm ci
@@ -161,7 +161,10 @@ npm run build
 
 Sample garment photography licenses and photo attributions are listed in [frontend/public/demo-photos/CREDITS.md](frontend/public/demo-photos/CREDITS.md).
 
-## Team 0818 - Odoo Hackathon 2024
+## Origin and team
+
+ReWear started as Team 0818's entry at the Odoo Hackathon 2024. It has since been rebuilt and extended well beyond that prototype.
+
 
 - **Om** - Full-stack development & project coordination
 - **Swayam** - Backend development & API design

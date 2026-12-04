@@ -70,7 +70,7 @@ Step-by-step instructions for deploying ReWear to production on a 0 INR budget u
 ### Option A: Automatic Setup using Render Blueprint (Recommended)
 1. Log in to [render.com](https://render.com).
 2. Click **New +** > **Blueprint**.
-3. Connect your GitHub repository (`odoo_hackathon_2`).
+3. Connect your GitHub repository (`rewear`).
 4. Render detects `render.yaml` automatically.
 5. In the configuration screen, provide the secret environment variables marked `sync: false`:
    - `MONGODB_URI`: Your MongoDB Atlas URI.
@@ -117,7 +117,7 @@ Step-by-step instructions for deploying ReWear to production on a 0 INR budget u
 
 1. Log in to [dash.cloudflare.com](https://dash.cloudflare.com).
 2. Navigate to **Workers & Pages** > **Create application** > **Pages** > **Connect to Git**.
-3. Authorize GitHub and select repository (`odoo_hackathon_2`).
+3. Authorize GitHub and select repository (`rewear`).
 4. Configure Build & Deployment:
    - **Project Name**: `rewear`
    - **Production Branch**: `main`
