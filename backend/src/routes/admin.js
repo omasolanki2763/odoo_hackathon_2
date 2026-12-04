@@ -15,6 +15,10 @@ const MAX_REASON_LENGTH = 200;
 const pointsChangeValidator = [
   param('id').isMongoId().withMessage('Invalid user ID'),
   body('amount')
+    // isInt() reads [10] as "10" and passes it, so refuse arrays/objects first.
+    .custom((value) => typeof value === 'number' || typeof value === 'string')
+    .withMessage('Amount must be a single number')
+    .bail()
     .isInt({ min: 1, max: MAX_ADMIN_POINTS_CHANGE })
     .withMessage(`Amount must be a whole number from 1 to ${MAX_ADMIN_POINTS_CHANGE}`)
     .toInt(),

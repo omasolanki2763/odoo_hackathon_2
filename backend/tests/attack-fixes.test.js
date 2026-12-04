@@ -89,7 +89,7 @@ const changePoints = (token, userId, kind, amount) =>
 describe('admin bonus and penalty amounts', () => {
   test.each([
     ['bonus', -50], ['bonus', 2.5], ['bonus', 1000000000], ['bonus', 'abc'], ['bonus', null],
-    ['penalty', -50], ['penalty', 0]
+    ['penalty', -50], ['penalty', 0], ['bonus', [10]], ['penalty', [10]]
   ])('%s of %p is refused and the balance stays put', async (kind, amount) => {
     const admin = await createAccount({ isAdmin: true });
     const member = await createAccount();
