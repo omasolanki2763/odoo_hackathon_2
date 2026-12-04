@@ -14,6 +14,9 @@ const EDITABLE_ITEM_STATUSES = [
   ITEM_STATUSES.REJECTED,
   ITEM_STATUSES.AVAILABLE
 ];
+// A listing can be deleted only while it could still be edited: never once
+// it is reserved, swapped or redeemed, because a swap points at it.
+const DELETABLE_ITEM_STATUSES = EDITABLE_ITEM_STATUSES;
 const NOT_EDITABLE_MESSAGE = 'This listing is part of a swap or redemption and cannot be edited';
 
 /**
@@ -276,15 +279,28 @@ class ItemService {
     try {
       const item = await Item.findById(itemId);
       if (!item) {
-        throw new Error('Item not found');
+        throw Object.assign(new Error('Item not found'), { statusCode: 404 });
       }
 
-      // Check ownership
-      if (item.userId.toString() !== userId) {
-        throw new Error('Not authorized to delete this item');
+      // Both sides as text: userId may arrive as an ObjectId, and an ObjectId
+      // is never !== -equal to a string, which used to lock owners out too.
+      if (String(item.userId) !== String(userId)) {
+        throw Object.assign(new Error('Not authorized to delete this item'), { statusCode: 403 });
       }
 
-      await Item.findByIdAndDelete(itemId);
+      // Only listings that never entered a swap can go; the status filter makes
+      // the check and the delete one step, so a request landing now cannot slip in.
+      const deleted = await Item.findOneAndDelete({
+        _id: itemId,
+        userId: item.userId,
+        status: { $in: DELETABLE_ITEM_STATUSES }
+      });
+      if (!deleted) {
+        throw Object.assign(
+          new Error('This item is part of a swap and cannot be deleted'),
+          { statusCode: 409 }
+        );
+      }
 
       // Update user stats
       await User.findByIdAndUpdate(userId, {

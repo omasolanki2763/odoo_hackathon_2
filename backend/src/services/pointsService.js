@@ -4,6 +4,12 @@ const { generatePagination } = require('../utils/helpers');
 const { PAGINATION } = require('../utils/constants');
 const { computePointsTotals } = require('../utils/pointsTotals');
 
+/**
+ * The error for an admin points change aimed at a member who does not exist.
+ * @returns {Error & {statusCode: number}} a 404 error
+ */
+const userNotFoundError = () => Object.assign(new Error('User not found'), { statusCode: 404 });
+
 class PointsService {
   // Add points to user
   async addPoints(userId, amount, description, options = {}) {
@@ -286,82 +292,73 @@ class PointsService {
     }
   }
 
-  // Award bonus points
+  /**
+   * Adds bonus points to a member (admin action).
+   * @param {string} userId the member
+   * @param {number} amount whole number of points, already validated as positive
+   * @param {string} reason shown in the member's points history
+   * @param {object} options adminId and optional related item/swap ids
+   * @returns {Promise<{user: object, transaction: object}>} the updated user and the history entry
+   */
   async awardBonusPoints(userId, amount, reason, options = {}) {
-    try {
-      const user = await User.findById(userId);
-      if (!user) {
-        throw new Error('User not found');
-      }
-
-      // Update user points
-      const newBalance = user.points + amount;
-      await User.findByIdAndUpdate(userId, { points: newBalance });
-
-      // Create transaction record
-      const transaction = await PointsTransaction.createTransaction(
-        userId,
-        'bonus',
-        amount,
-        `Bonus: ${reason}`,
-        {
-          balance: newBalance,
-          relatedItemId: options.relatedItemId,
-          relatedSwapId: options.relatedSwapId,
-          metadata: {
-            source: 'bonus',
-            reason: reason,
-            adminId: options.adminId
-          }
-        }
-      );
-
-      return { user, transaction };
-    } catch (error) {
-      throw error;
+    // $inc is atomic, so two admins acting at once cannot overwrite each other.
+    const user = await User.findByIdAndUpdate(userId, { $inc: { points: amount } }, { new: true });
+    if (!user) {
+      throw userNotFoundError();
     }
+
+    const transaction = await PointsTransaction.createTransaction(
+      userId,
+      'bonus',
+      amount,
+      `Bonus: ${reason}`,
+      {
+        balance: user.points,
+        relatedItemId: options.relatedItemId,
+        relatedSwapId: options.relatedSwapId,
+        metadata: { source: 'bonus', reason, adminId: options.adminId }
+      }
+    );
+
+    return { user, transaction };
   }
 
-  // Apply penalty points
+  /**
+   * Takes points from a member (admin action), never below zero.
+   * @param {string} userId the member
+   * @param {number} amount whole number of points, already validated as positive
+   * @param {string} reason shown in the member's points history
+   * @param {object} options adminId and optional related item/swap ids
+   * @returns {Promise<{user: object, transaction: object}>} the updated user and the history entry
+   */
   async applyPenalty(userId, amount, reason, options = {}) {
-    try {
-      const user = await User.findById(userId);
-      if (!user) {
-        throw new Error('User not found');
-      }
-
-      // Check if user has enough points
-      if (user.points < amount) {
-        // Set points to 0 if penalty exceeds balance
-        amount = user.points;
-      }
-
-      // Update user points
-      const newBalance = Math.max(0, user.points - amount);
-      await User.findByIdAndUpdate(userId, { points: newBalance });
-
-      // Create transaction record
-      const transaction = await PointsTransaction.createTransaction(
-        userId,
-        'penalty',
-        amount,
-        `Penalty: ${reason}`,
-        {
-          balance: newBalance,
-          relatedItemId: options.relatedItemId,
-          relatedSwapId: options.relatedSwapId,
-          metadata: {
-            source: 'penalty',
-            reason: reason,
-            adminId: options.adminId
-          }
-        }
-      );
-
-      return { user, transaction };
-    } catch (error) {
-      throw error;
+    // One atomic update: points = max(0, points - amount). It returns the
+    // document from before the change, so we know what was really taken.
+    const before = await User.findByIdAndUpdate(
+      userId,
+      [{ $set: { points: { $max: [0, { $subtract: ['$points', amount] }] } } }],
+      { new: false }
+    );
+    if (!before) {
+      throw userNotFoundError();
     }
+    const taken = Math.min(amount, before.points);
+    const user = await User.findById(userId);
+
+    const transaction = await PointsTransaction.createTransaction(
+      userId,
+      'penalty',
+      taken,
+      `Penalty: ${reason}`,
+      {
+        balance: user.points,
+        relatedItemId: options.relatedItemId,
+        relatedSwapId: options.relatedSwapId,
+        metadata: { source: 'penalty', reason, adminId: options.adminId }
+      }
+    );
+
+    return { user, transaction };
   }
 
   // Get points statistics

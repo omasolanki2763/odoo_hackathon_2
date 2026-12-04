@@ -139,7 +139,8 @@ class ItemController {
 
       return successResponse(res, result);
     } catch (error) {
-      return errorResponse(res, error.message);
+      // Keeps the service's 403/404/409 instead of turning every refusal into a 500.
+      return serviceErrorResponse(res, error);
     }
   }
 
